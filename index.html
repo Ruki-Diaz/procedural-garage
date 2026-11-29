@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0e13">
 <title>Procedural Garage</title>
 <style>
 :root{
@@ -68,6 +72,15 @@ button{font:inherit;color:inherit}
 .btn[disabled],.seg.disabled{opacity:.38;pointer-events:none}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .sep{width:1px;height:22px;background:var(--line)}
+.drv-only{display:none}
+body.driving .drv-only{display:inline-flex;align-items:center}
+.btn.icon{padding:6px 9px}
+.btn.icon svg{width:18px;height:18px}
+#btnSound .mx{display:none}
+#btnSound[aria-pressed="false"] .mx{display:inline}
+#btnSound[aria-pressed="false"] .wv{display:none}
+#btnHandling[data-level="easy"]{color:#4ade80}
+#btnHandling[data-level="hard"]{color:#f87171}
 
 /* legend */
 #legend{position:fixed;left:12px;bottom:12px;z-index:9;padding:11px 13px 9px;min-width:210px;max-width:290px;transition:opacity .35s ease, transform .35s ease}
@@ -265,6 +278,8 @@ pre.ascii{margin:0;font:12px/1.25 var(--mono);color:#b8e6ff;background:#0a1220;b
     <button class="btn" id="btnSpec">Build Spec</button>
     <button class="btn primary" id="btnDrive" aria-pressed="false">Drive</button>
     <button class="btn" id="btnReset">Reset View</button>
+    <button class="btn drv-only" id="btnHandling" title="Handling difficulty (H)">Handling: Normal</button>
+    <button class="btn drv-only icon" id="btnSound" aria-pressed="true" title="Engine sound (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wv" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="mx" d="M17 9l5 6M22 9l-5 6"/></svg></button>
   </nav>
 </header>
 
@@ -314,7 +329,7 @@ pre.ascii{margin:0;font:12px/1.25 var(--mono);color:#b8e6ff;background:#0a1220;b
     <button id="btnCenter" aria-label="Recenter tilt">Center</button>
     <div id="tiltMeter" aria-hidden="true"><i></i></div>
   </div>
-  <div id="driveHelp">W / ↑ throttle · S / ↓ brake &amp; reverse · A D / ← → steer · Space handbrake · R reset</div>
+  <div id="driveHelp">W / ↑ throttle · S / ↓ brake &amp; reverse · A D / ← → steer · Space handbrake · R reset · H handling · M sound</div>
 </div>
 
 <div id="busy" class="glass">Building terrain…</div>
@@ -2457,6 +2472,111 @@ function enableTilt() {
   } else go();
 }
 function disableTilt() { setTiltUI(false); lsSet('garage.tilt', '0'); }
+/* ---------------- handling difficulty ----------------
+   grip: cornering limit · lat: how fast sideways slides are caught · yaw: how quickly the car settles
+   steerRef: <1 trims steering at speed (harder to over-correct) · tc: traction control cuts throttle in a slide
+   abs: off lets the brakes lock (no steering) · power: throttle kicks the rear out · hb: grip left under handbrake */
+const HANDLING = {
+  easy:   { label: 'Easy',   grip: 1.3,  lat: 1.8, yaw: 1.6,  steerRef: .75, tc: true,  abs: true,  power: 0,   hb: .5,
+            tip: 'Easy · extra grip, traction control, stability assist' },
+  normal: { label: 'Normal', grip: 1,    lat: 1,   yaw: 1,    steerRef: 1,   tc: false, abs: true,  power: 0,   hb: .3,
+            tip: 'Normal · balanced, ABS on' },
+  hard:   { label: 'Hard',   grip: .86,  lat: .55, yaw: .7,   steerRef: 1.1, tc: false, abs: false, power: .8, hb: .2,
+            tip: 'Hard · no assists, brakes can lock, throttle steers the rear' },
+};
+const H_ORDER = ['easy', 'normal', 'hard'];
+let H = HANDLING[lsGet('garage.handling')] ? lsGet('garage.handling') : 'normal';
+function setHandling(k, announce = true) {
+  H = k; lsSet('garage.handling', k);
+  const b = $('btnHandling'); b.textContent = 'Handling: ' + HANDLING[k].label; b.dataset.level = k;
+  if (announce) toast(HANDLING[k].tip);
+}
+function cycleHandling() { setHandling(H_ORDER[(H_ORDER.indexOf(H) + 1) % 3]); }
+
+/* ---------------- engine sound (Web Audio, synthesised) ----------------
+   A firing-frequency sawtooth stack through a soft clipper and an rpm-tracking low-pass,
+   plus intake noise, a turbo whine and tyre noise that follows sideways slip. */
+const ENG = {
+  f1:  { idle: 4200, shift: 9800, max: 12400, cyl: 6, vol: .30, bright: 5.5, whine: .05, whineK: .34, sub: .25 },
+  rs6: { idle: 800,  shift: 4300, max: 6900,  cyl: 8, vol: .42, bright: 3.2, whine: .018, whineK: .55, sub: .55 },
+};
+const SND = { ctx: null, on: lsGet('garage.sound') !== '0', rpm: 0, n: null };
+function audioInit() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  if (SND.ctx) { SND.ctx.resume(); return; }
+  const c = SND.ctx = new AC(), t = c.currentTime;
+  const master = c.createGain(); master.gain.value = 0;
+  const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+  master.connect(comp); comp.connect(c.destination);
+  const osc = (type, g) => { const o = c.createOscillator(), gn = c.createGain(); o.type = type; gn.gain.value = g; o.connect(gn); o.start(t); return [o, gn]; };
+  const [o1, g1] = osc('sawtooth', .5), [o2, g2] = osc('sawtooth', .35), [o3, g3] = osc('square', .1);
+  const shaper = c.createWaveShaper(), curve = new Float32Array(1024);
+  for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(2.4 * x); }
+  shaper.curve = curve;
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 3;
+  const eng = c.createGain(); eng.gain.value = 0;
+  [g1, g2, g3].forEach(g => g.connect(shaper)); shaper.connect(lp); lp.connect(eng); eng.connect(master);
+  const [ow, gw] = osc('sine', 0); gw.connect(master);
+  const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const noise = c.createBufferSource(); noise.buffer = buf; noise.loop = true; noise.start(t);
+  const ib = c.createBiquadFilter(); ib.type = 'bandpass'; ib.Q.value = .9; const ig = c.createGain(); ig.gain.value = 0;
+  noise.connect(ib); ib.connect(ig); ig.connect(master);
+  const sb = c.createBiquadFilter(); sb.type = 'bandpass'; const sg = c.createGain(); sg.gain.value = 0;
+  noise.connect(sb); sb.connect(sg); sg.connect(master);
+  SND.n = { master, o1, o2, o3, g2, lp, eng, ow, gw, ib, ig, sb, sg };
+}
+function audioUpdate(dt) {
+  const n = SND.n; if (!n) return;
+  const c = SND.ctx, t = c.currentTime, live = S.drive && SND.on && !document.hidden;
+  n.master.gain.setTargetAtTime(live ? .9 : 0, t, .08);
+  if (!live) return;
+  const P = PHYS[S.carId], E = ENG[S.carId], sp = Math.abs(D.vf);
+  const gp = clamp(sp / P.vmax, 0, .999) * 8, g = Math.floor(gp), fr = gp - g;
+  let rpmT = g === 0 ? E.idle + (E.max - E.idle) * fr : E.shift + (E.max - E.shift) * fr;
+  if (sp < .6 || D.contact === 0) rpmT = Math.max(rpmT, E.idle + D.thr * (E.max - E.idle) * .8); // free revs
+  SND.rpm = SND.rpm ? damp(SND.rpm, rpmT, rpmT < SND.rpm ? 9 : 14, dt) : E.idle;
+  const f = SND.rpm / 60 * E.cyl / 2, load = .3 + .7 * D.thr, k = .03;
+  n.o1.frequency.setTargetAtTime(f, t, k);
+  n.o2.frequency.setTargetAtTime(f * .5, t, k);   // crank-rate rumble
+  n.o3.frequency.setTargetAtTime(f * 2.01, t, k);
+  n.g2.gain.setTargetAtTime(E.sub * (1.2 - .6 * D.thr), t, .05);
+  n.lp.frequency.setTargetAtTime(Math.min(9000, 180 + f * E.bright * load), t, .04);
+  n.eng.gain.setTargetAtTime(E.vol * (.35 + .65 * load), t, .05);
+  n.ow.frequency.setTargetAtTime(SND.rpm * E.whineK, t, .05);
+  n.gw.gain.setTargetAtTime(E.whine * D.thr * (SND.rpm / E.max), t, .08);
+  n.ib.frequency.setTargetAtTime(400 + f * 2, t, .05);
+  n.ig.gain.setTargetAtTime(.05 * D.thr * (SND.rpm / E.max), t, .05);
+  // tyres: squeal on tarmac, crunch on loose ground
+  const slip = clamp((Math.abs(D.vr) - 1.2) / 5, 0, 1) * clamp(sp / 6, 0, 1) * (D.contact ? 1 : 0);
+  const loose = !/asphalt|kerb|road|track/.test(D.surfType);
+  n.sb.frequency.setTargetAtTime(loose ? 420 : 1150 + 160 * Math.sin(t * 9), t, .05);
+  n.sb.Q.value = loose ? .7 : 9;
+  n.sg.gain.setTargetAtTime((loose ? .16 : .55) * slip, t, .05);
+}
+function setSound(on) {
+  SND.on = on; lsSet('garage.sound', on ? '1' : '0');
+  $('btnSound').setAttribute('aria-pressed', on);
+  if (on) audioInit();
+}
+
+/* ---------------- full screen + landscape lock (phones) ---------------- */
+function goFullscreen() {
+  const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req || document.fullscreenElement || document.webkitFullscreenElement) return;
+  try {
+    const p = req.call(el, { navigationUI: 'hide' });
+    const lock = () => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {});
+    p && p.then ? p.then(lock).catch(() => {}) : lock();
+  } catch (_) {}
+}
+function leaveFullscreen() {
+  try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch (_) {}
+  const ex = document.exitFullscreen || document.webkitExitFullscreen;
+  if (ex && (document.fullscreenElement || document.webkitFullscreenElement)) { const p = ex.call(document); p && p.catch && p.catch(() => {}); }
+}
+
 function centerTilt() { if (tilt.got) { tilt.zero = clamp(tilt.raw, -.5, .5); toast('Steering centred'); } }
 const KEYMAP = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand' };
 const PHYS = {
@@ -2552,7 +2672,7 @@ function syncCarTransform() {
 /* ---------------- physics step ---------------- */
 const _f = { x: 0, z: 0 };
 function driveStep(dt) {
-  const P = PHYS[S.carId], car = S.car, env = ENV;
+  const P = PHYS[S.carId], car = S.car, env = ENV, HC = HANDLING[H];
   // inputs (progressive throttle / brake, smoothed speed-sensitive steering)
   D.thr = approach(D.thr, input.gas, input.gas > D.thr ? 1.7 : 4.5, dt);
   D.brk = approach(D.brk, input.brake, input.brake > D.brk ? 3.5 : 7, dt);
@@ -2564,7 +2684,7 @@ function driveStep(dt) {
   let fx = Math.sin(D.yaw), fz = Math.cos(D.yaw), rx = -fz, rz = fx;
   let vf = D.vx * fx + D.vz * fz, vr = D.vx * rx + D.vz * rz;
   const sp = Math.abs(vf);
-  D.steer = D.steerIn * P.steerMax / (1 + sp / P.steerRef);
+  D.steer = D.steerIn * P.steerMax / (1 + sp / (P.steerRef * HC.steerRef));
 
   // surface sampling at each wheel (grip averaged)
   if (env.loop) D.idx = env.loop.nearest(D.x, D.z, D.idx);
@@ -2584,13 +2704,18 @@ function driveStep(dt) {
 
   // longitudinal
   let a = 0;
+  // no ABS: stamping on the brakes at speed locks the wheels: less bite and the fronts stop steering
+  const locked = !HC.abs && D.brk > .85 && vf > 8;
+  if (locked) D.steer *= .25;
+  // traction control trims throttle while the car is sliding
+  const thrEff = HC.tc ? D.thr * (1 - clamp((Math.abs(vr) - .8) / 3, 0, .7)) : D.thr;
   if (!air) {
-    if (D.thr > 0) {
+    if (thrEff > 0) {
       if (vf < -.5) a += P.brake * D.thr;
-      else a += P.accel * D.thr * acc * clamp(1 - (vf / P.vmax) ** 2, 0, 1) * (vf < 6 ? .8 + .2 * vf / 6 : 1);
+      else a += P.accel * thrEff * acc * clamp(1 - (vf / P.vmax) ** 2, 0, 1) * (vf < 6 ? .8 + .2 * vf / 6 : 1);
     }
     if (D.brk > 0) {
-      if (vf > .5) a -= P.brake * D.brk * Math.min(1, grip + .25);
+      if (vf > .5) a -= P.brake * D.brk * Math.min(1, grip + .25) * (locked ? .72 : 1);
       else if (D.thr < .1 && vf > -P.revMax) a -= P.rev * D.brk;
     }
     if (D.hand > 0 && sp > .3) a -= Math.sign(vf) * P.brake * .3 * D.hand;
@@ -2606,17 +2731,20 @@ function driveStep(dt) {
 
   // yaw
   let yawT = vf * Math.tan(D.steer) / P.L;
-  const aLatMax = P.aLat(sp) * grip;
+  const aLatMax = P.aLat(sp) * grip * HC.grip;
   if (Math.abs(yawT * vf) > aLatMax) yawT = Math.sign(yawT) * aLatMax / Math.max(sp, .1);
   if (D.hand > .2 && sp > 6) yawT *= 1 + .5 * D.hand;
-  D.yawRate = air ? D.yawRate * Math.exp(-.5 * dt) : damp(D.yawRate, yawT, 6 * grip + 2.5, dt);
+  // power oversteer: lots of throttle in a low-speed corner swings the rear round
+  const pwr = HC.power * thrEff * clamp(1 - sp / 40, 0, 1) * (sp > 3 ? 1 : 0);
+  if (pwr > 0 && Math.abs(D.steer) > .02) yawT *= 1 + pwr;
+  D.yawRate = air ? D.yawRate * Math.exp(-.5 * dt) : damp(D.yawRate, yawT, (6 * grip + 2.5) * HC.yaw, dt);
   D.yaw += D.yawRate * dt;
   // re-project velocity on the new heading, bleed lateral slip according to grip
   const vxw = fx * vf + rx * vr, vzw = fz * vf + rz * vr;
   fx = Math.sin(D.yaw); fz = Math.cos(D.yaw); rx = -fz; rz = fx;
   vf = vxw * fx + vzw * fz; vr = vxw * rx + vzw * rz;
   if (!air) {
-    const k = P.latGrip * grip * (D.hand > .2 ? .3 : 1);
+    const k = P.latGrip * grip * HC.lat * (D.hand > .2 ? HC.hb : 1) * (locked ? .6 : 1) * (1 - .5 * pwr);
     const vr2 = vr * Math.exp(-k * dt), lost = vr * vr - vr2 * vr2;
     if (Math.abs(vf) > 1) vf = Math.sign(vf) * Math.sqrt(vf * vf + lost * .55);
     vr = vr2;
@@ -2967,6 +3095,7 @@ function enterDrive() {
 }
 function exitDrive() {
   if (S.viewBusy || !S.drive) return;
+  if (IS_TOUCH) leaveFullscreen();
   fadeSwap(() => {
     S.drive = false;
     if (ENV) ENV.group.visible = false; ENV = null; envRoot.visible = false;
@@ -3000,10 +3129,14 @@ $('btnDrive').addEventListener('click', () => {
   if (S.drive) { exitDrive(); return; }
   // ask for motion access inside this tap (iOS requirement); default on for phones
   if (IS_TOUCH && !tilt.on && lsGet('garage.tilt') !== '0') enableTilt();
+  if (IS_TOUCH) goFullscreen();
+  if (SND.on) audioInit(); // browsers only start audio from a tap or key press
   enterDrive();
 });
 $('btnTilt').addEventListener('click', () => tilt.on ? disableTilt() : enableTilt());
 $('btnCenter').addEventListener('click', centerTilt);
+$('btnHandling').addEventListener('click', cycleHandling);
+$('btnSound').addEventListener('click', () => setSound(!SND.on));
 $('mapBox').addEventListener('click', () => { const off = document.body.classList.toggle('mapOff'); lsSet('garage.mapOff', off ? '1' : '0'); });
 $('btnReset').addEventListener('click', () => S.drive ? resetCar() : resetView());
 $('mClose').addEventListener('click', closeSpec);
@@ -3016,6 +3149,8 @@ window.addEventListener('keydown', e => {
     const k = KEYMAP[e.code];
     if (k) { input[k] = 1; e.preventDefault(); }
     if (e.code === 'KeyR') { resetCar(); e.preventDefault(); }
+    if (e.code === 'KeyH' && !e.repeat) cycleHandling();
+    if (e.code === 'KeyM' && !e.repeat) setSound(!SND.on);
     if (e.key === 'Escape') exitDrive();
   } else if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) resetView();
 });
@@ -3050,7 +3185,9 @@ function frame(now) {
     if (ENV.update) ENV.update(dt, camera);
     const s = ENV.sky.sun; key.position.set(D.x + s.x * 70, D.y + s.y * 70, D.z + s.z * 70); key.target.position.set(D.x, D.y, D.z);
     smoke.update(dt); sparks.update(dt);
-  } else {
+  }
+  audioUpdate(dtReal);
+  if (!(S.drive && ENV)) {
     updateExplode(dtReal); updateOrbit(dtReal);
   }
   renderer.render(scene, camera);
@@ -3060,6 +3197,7 @@ function frame(now) {
 }
 function init() {
   document.body.classList.toggle('touch', IS_TOUCH);
+  setHandling(H, false); $('btnSound').setAttribute('aria-pressed', SND.on);
   // phones start with the minimap folded away so it never covers the road
   const mo = lsGet('garage.mapOff'); if (mo === '1' || (mo == null && Math.min(innerWidth, innerHeight) < 520)) document.body.classList.add('mapOff');
   activateCar('f1');
