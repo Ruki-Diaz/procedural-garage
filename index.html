@@ -112,6 +112,27 @@ body.light #hint{color:#4a5260}
 .tc button.act{background:var(--accent);color:var(--accent-ink);transform:scale(.96)}
 .tc button.gas{height:84px}
 .tc .rs{width:44px;height:44px;align-self:flex-end;border-radius:14px;font-size:11px}
+#touch{padding-bottom:env(safe-area-inset-bottom)}
+.tc .pedal{display:none}
+body.tilt .tc .st, body.tilt .tc .bk{display:none}
+body.tilt .tc .pedal{display:flex}
+body.tilt .tc button.brk{width:104px;height:96px;border-radius:22px}
+body.tilt .tc button.hb{width:48px;height:48px;align-self:flex-end;border-radius:14px;font-size:11px}
+body.tilt .tc button.gas{width:104px;height:124px;border-radius:22px}
+#mapBox{cursor:pointer;-webkit-tap-highlight-color:transparent}
+body.mapOff #mapBox canvas{display:none}
+body.mapOff #lapBox{margin-top:0;padding-top:0;border-top:0}
+#tiltBar{display:none;position:fixed;z-index:9;left:12px;top:150px;padding:4px;gap:4px;align-items:center}
+body.touch.driving #tiltBar{display:flex}
+#tiltBar button{border:0;background:transparent;color:var(--muted);font-size:12px;font-weight:650;padding:7px 10px;border-radius:9px;display:flex;align-items:center;gap:6px;cursor:pointer}
+#tiltBar button svg{width:16px;height:16px}
+#btnTilt[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+#btnCenter, #tiltMeter{display:none}
+body.tilt #btnCenter{display:block}
+body.tilt #tiltMeter{display:block}
+#tiltMeter{position:relative;width:64px;height:4px;margin:0 8px 0 2px;border-radius:2px;background:rgba(255,255,255,.14)}
+#tiltMeter::before{content:'';position:absolute;left:50%;top:-3px;width:1px;height:10px;background:rgba(255,255,255,.35)}
+#tiltMeter i{position:absolute;top:-3px;left:50%;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--accent)}
 #driveHelp{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:8;font-size:11.5px;color:rgba(255,255,255,.88);background:rgba(10,12,16,.55);padding:6px 12px;border-radius:999px;white-space:nowrap;transition:opacity .6s;pointer-events:none}
 
 /* modal */
@@ -184,6 +205,33 @@ pre.ascii{margin:0;font:12px/1.25 var(--mono);color:#b8e6ff;background:#0a1220;b
   .tc button.gas{height:72px}
   #driveHelp{display:none}
   #terrainBar button span{display:none}
+  #mapBox canvas{width:104px;height:104px}
+  #mapBox{width:auto}
+  #lapBox{min-width:104px}
+  body.tilt #speedo{bottom:150px}
+}
+/* phone in landscape: keep the road visible */
+@media (max-height: 520px){
+  body.driving #brand{display:none}
+  body.driving #top{flex-direction:row;justify-content:flex-start;top:8px;left:8px}
+  body.driving #controls{padding:5px}
+  body.driving #btnSpec{display:none}
+  #mapBox{top:8px;right:8px;width:auto;padding:5px}
+  #mapBox canvas{width:92px;height:92px}
+  #lapBox{min-width:92px;grid-template-columns:auto 1fr;gap:1px 4px;margin-top:5px;padding-top:5px}
+  #lapBox dt{font-size:8.5px}
+  #lapBox dd{font-size:10px;white-space:nowrap}
+  body.driving #terrainBar{top:8px;left:auto;right:118px;transform:none}
+  body.driving.mapOff #terrainBar{right:120px}
+  #terrainBar button{padding:7px 9px}
+  #terrainBar button span{display:none}
+  #tiltBar{top:62px;left:8px}
+  #lapToast{top:62px}
+  #speedo{bottom:4px !important;transform:translateX(-50%) scale(.6) !important;transform-origin:50% 100%}
+  .tc{bottom:12px}
+  .tc button{width:58px;height:58px}
+  .tc button.gas{height:74px}
+  #driveHelp{display:none}
 }
 @media (prefers-reduced-motion: reduce){ *{transition-duration:.01ms !important;animation:none !important} }
 </style>
@@ -238,7 +286,7 @@ pre.ascii{margin:0;font:12px/1.25 var(--mono);color:#b8e6ff;background:#0a1220;b
     <div class="v" id="spdVal">0</div><div class="u">MPH</div>
     <div class="sf" id="spdSurf">asphalt</div><div class="g" id="spdGear">N</div>
   </div>
-  <div id="mapBox" class="glass">
+  <div id="mapBox" class="glass" role="button" title="Tap to show / hide the map">
     <canvas id="minimap" width="368" height="368" aria-label="Track minimap"></canvas>
     <dl id="lapBox">
       <dt>Lap</dt><dd id="lapN">1</dd>
@@ -250,14 +298,21 @@ pre.ascii{margin:0;font:12px/1.25 var(--mono);color:#b8e6ff;background:#0a1220;b
   <div id="lapToast" class="glass"></div>
   <div id="touch">
     <div class="tc l">
-      <button data-k="left" aria-label="Steer left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-      <button data-k="right" aria-label="Steer right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button class="st" data-k="left" aria-label="Steer left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="st" data-k="right" aria-label="Steer right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button class="pedal brk" data-k="brake" aria-label="Brake / reverse">BRAKE</button>
+      <button class="pedal hb" data-k="hand" aria-label="Handbrake">HB</button>
     </div>
     <div class="tc r">
       <button class="rs" data-k="reset" aria-label="Reset car">R</button>
-      <button data-k="brake" aria-label="Brake / reverse">BRAKE</button>
+      <button class="bk" data-k="brake" aria-label="Brake / reverse">BRAKE</button>
       <button class="gas" data-k="gas" aria-label="Throttle">GAS</button>
     </div>
+  </div>
+  <div id="tiltBar" class="glass">
+    <button id="btnTilt" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5" transform="rotate(-18 12 12)"/><path d="M3 9a10 10 0 0 0 0 6M21 9a10 10 0 0 1 0 6"/></svg><span>Tilt</span></button>
+    <button id="btnCenter" aria-label="Recenter tilt">Center</button>
+    <div id="tiltMeter" aria-hidden="true"><i></i></div>
   </div>
   <div id="driveHelp">W / ↑ throttle · S / ↓ brake &amp; reverse · A D / ← → steer · Space handbrake · R reset</div>
 </div>
@@ -2350,6 +2405,59 @@ function getEnv(k) {
    Drive mode: input, vehicle dynamics, suspension, chase cam, particles, HUD
    ===================================================================== */
 const input = { gas: 0, brake: 0, left: 0, right: 0, hand: 0 };
+
+/* ---------------- tilt steering (device orientation) ----------------
+   Roll is measured as the tilt of the screen's horizontal axis against gravity,
+   so it works the same in portrait or landscape, held upright or flat — like a steering wheel. */
+const IS_TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+const TILT_FULL = 24 * PI / 180, TILT_DEAD = 1.5 * PI / 180;
+const tilt = { on: false, raw: 0, zero: 0, val: 0, got: false, listening: false };
+const lsGet = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
+function screenAngle() {
+  const a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (window.orientation || 0);
+  return a * PI / 180;
+}
+function onOrient(e) {
+  if (e.beta == null || e.gamma == null) return;
+  const b = e.beta * PI / 180, g = e.gamma * PI / 180, a = screenAngle();
+  // world "up" expressed in device axes (W3C Z-X'-Y'' angles), then rotated into screen axes
+  const ux = -Math.cos(b) * Math.sin(g), uy = Math.sin(b);
+  const uxs = ux * Math.cos(a) - uy * Math.sin(a);
+  tilt.raw = Math.asin(clamp(-uxs, -1, 1)); // > 0 when the right edge of the screen dips
+  tilt.got = true;
+}
+function tiltUpdate(dt) {
+  if (!tilt.on) return;
+  let d = tilt.raw - tilt.zero;
+  d = Math.sign(d) * Math.max(0, Math.abs(d) - TILT_DEAD);
+  let v = clamp(d / (TILT_FULL - TILT_DEAD), -1, 1);
+  v = Math.sign(v) * (.35 * Math.abs(v) + .65 * v * v); // gentle near centre, full lock at the ends
+  tilt.val += (v - tilt.val) * (1 - Math.exp(-dt * 18));
+  $('tiltMeter').firstElementChild.style.transform = `translateX(${(tilt.val * 27).toFixed(1)}px)`;
+}
+function setTiltUI(on) {
+  tilt.on = on; tilt.val = 0;
+  document.body.classList.toggle('tilt', on);
+  $('btnTilt').setAttribute('aria-pressed', on);
+  input.left = input.right = 0;
+}
+// Must be called from a tap: iOS only grants motion access inside a user gesture.
+function enableTilt() {
+  const go = () => {
+    if (!tilt.listening) { window.addEventListener('deviceorientation', onOrient); tilt.listening = true; }
+    tilt.got = false; setTiltUI(true); lsSet('garage.tilt', '1');
+    setTimeout(() => { if (tilt.on && !tilt.got) { setTiltUI(false); toast('No motion sensor found · using buttons'); } }, 1500);
+  };
+  const DOE = window.DeviceOrientationEvent;
+  if (!DOE) { toast('Tilt not supported on this device'); return; }
+  if (typeof DOE.requestPermission === 'function') {
+    DOE.requestPermission().then(r => r === 'granted' ? go() : toast('Motion access denied · using buttons'))
+      .catch(() => toast('Motion access needs a tap · try the Tilt button'));
+  } else go();
+}
+function disableTilt() { setTiltUI(false); lsSet('garage.tilt', '0'); }
+function centerTilt() { if (tilt.got) { tilt.zero = clamp(tilt.raw, -.5, .5); toast('Steering centred'); } }
 const KEYMAP = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand' };
 const PHYS = {
   f1: { vmax: 94, accel: 13.5, brake: 33, rev: 5, revMax: 8, steerMax: .30, steerRef: 22, latGrip: 15, aLat: v => 17 + .0048 * v * v, L: 3.68, T: 1.6, hcg: .28, freq: 3.0, zeta: .55, travel: .05, droop: .03, roll: .25, dragK: .00042, kRoll: 1, kPitch: 1.6,
@@ -2449,8 +2557,9 @@ function driveStep(dt) {
   D.thr = approach(D.thr, input.gas, input.gas > D.thr ? 1.7 : 4.5, dt);
   D.brk = approach(D.brk, input.brake, input.brake > D.brk ? 3.5 : 7, dt);
   D.hand = approach(D.hand, input.hand, 6, dt);
-  const st = input.left - input.right;
-  const steerRate = st === 0 ? 3.6 : (Math.sign(st) !== Math.sign(D.steerIn) && D.steerIn !== 0 ? 5 : 2.2);
+  const st = clamp(input.left - input.right - (tilt.on ? tilt.val : 0), -1, 1);
+  // tilt is already analog and filtered, so let it through more directly than digital keys
+  const steerRate = tilt.on ? 7 : st === 0 ? 3.6 : (Math.sign(st) !== Math.sign(D.steerIn) && D.steerIn !== 0 ? 5 : 2.2);
   D.steerIn = approach(D.steerIn, st, steerRate, dt);
   let fx = Math.sin(D.yaw), fz = Math.cos(D.yaw), rx = -fz, rz = fx;
   let vf = D.vx * fx + D.vz * fz, vr = D.vx * rx + D.vz * rz;
@@ -2887,7 +2996,15 @@ $('carSeg').addEventListener('click', e => { const b = e.target.closest('button'
 $('viewSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setView(b.dataset.view); });
 $('btnExplode').addEventListener('click', () => toggleExplode());
 $('btnSpec').addEventListener('click', openSpec);
-$('btnDrive').addEventListener('click', () => S.drive ? exitDrive() : enterDrive());
+$('btnDrive').addEventListener('click', () => {
+  if (S.drive) { exitDrive(); return; }
+  // ask for motion access inside this tap (iOS requirement); default on for phones
+  if (IS_TOUCH && !tilt.on && lsGet('garage.tilt') !== '0') enableTilt();
+  enterDrive();
+});
+$('btnTilt').addEventListener('click', () => tilt.on ? disableTilt() : enableTilt());
+$('btnCenter').addEventListener('click', centerTilt);
+$('mapBox').addEventListener('click', () => { const off = document.body.classList.toggle('mapOff'); lsSet('garage.mapOff', off ? '1' : '0'); });
 $('btnReset').addEventListener('click', () => S.drive ? resetCar() : resetView());
 $('mClose').addEventListener('click', closeSpec);
 $('modal').addEventListener('click', e => { if (e.target === $('modal')) closeSpec(); });
@@ -2927,6 +3044,7 @@ function frame(now) {
   const dtReal = Math.min(.25, Math.max(0, (now - lastT) / 1000)), dt = Math.min(.05, dtReal); lastT = now;
   if (S.drive && ENV) {
     const n = Math.max(1, Math.ceil(dt / (1 / 60)));
+    tiltUpdate(dt);
     for (let i = 0; i < n; i++) driveStep(dt / n);
     emitEffects(dt); updateChaseCam(dt); hudUpdate(dt);
     if (ENV.update) ENV.update(dt, camera);
@@ -2941,6 +3059,9 @@ function frame(now) {
   if (fpsT > .5) { $('fps').textContent = `${Math.round(fpsN / fpsT)} fps · ${renderer.info.render.calls} draw calls`; fpsT = 0; fpsN = 0; }
 }
 function init() {
+  document.body.classList.toggle('touch', IS_TOUCH);
+  // phones start with the minimap folded away so it never covers the road
+  const mo = lsGet('garage.mapOff'); if (mo === '1' || (mo == null && Math.min(innerWidth, innerHeight) < 520)) document.body.classList.add('mapOff');
   activateCar('f1');
   resetView(false);
   syncSeg($('carSeg')); syncSeg($('viewSeg'));
