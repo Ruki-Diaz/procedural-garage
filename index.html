@@ -234,12 +234,11 @@ pre.ascii{margin:0;font:12px/1.25 var(--mono);color:#b8e6ff;background:#0a1220;b
   #lapBox{min-width:92px;grid-template-columns:auto 1fr;gap:1px 4px;margin-top:5px;padding-top:5px}
   #lapBox dt{font-size:8.5px}
   #lapBox dd{font-size:10px;white-space:nowrap}
-  body.driving #terrainBar{top:8px;left:auto;right:118px;transform:none}
-  body.driving.mapOff #terrainBar{right:120px}
+  body.driving #terrainBar{top:62px;left:50%;right:auto;transform:translateX(-50%)}
   #terrainBar button{padding:7px 9px}
   #terrainBar button span{display:none}
   #tiltBar{top:62px;left:8px}
-  #lapToast{top:62px}
+  #lapToast{top:112px}
   #speedo{bottom:4px !important;transform:translateX(-50%) scale(.6) !important;transform-origin:50% 100%}
   .tc{bottom:12px}
   .tc button{width:58px;height:58px}
@@ -266,6 +265,7 @@ pre.ascii{margin:0;font:12px/1.25 var(--mono);color:#b8e6ff;background:#0a1220;b
       <span class="ind"></span>
       <button data-car="f1" class="on" role="tab" aria-selected="true">F1 W11 #44</button>
       <button data-car="rs6" role="tab" aria-selected="false">Audi RS6</button>
+      <button data-car="crawler" role="tab" aria-selected="false">4x4 Crawler</button>
     </div>
     <div class="seg" id="viewSeg" role="tablist" aria-label="View mode">
       <span class="ind"></span>
@@ -287,6 +287,7 @@ pre.ascii{margin:0;font:12px/1.25 var(--mono);color:#b8e6ff;background:#0a1220;b
   <button data-terrain="snow" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M4.9 6.5l14.2 11M4.9 17.5l14.2-11M9 3.5l3 2.5 3-2.5M9 20.5l3-2.5 3 2.5"/></svg><span>Snowy Alps</span></button>
   <button data-terrain="dirt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 19l6-9 4 5 3-4 7 8z"/><circle cx="17" cy="6" r="2"/></svg><span>Gravel &amp; Dirt Trail</span></button>
   <button data-terrain="road"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 21L11 3M16 21L13 3M12 18v1M12 13v1.5M12 8v1.5"/></svg><span>Mountain Road</span></button>
+  <button data-terrain="rocks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20l4-7 3 3 4-8 4 6 2-2 3 8z"/><path d="M9 16l2-1"/></svg><span>Rock Crawl</span></button>
 </div>
 
 <aside id="legend" class="glass" aria-live="polite"><h4 id="lgTitle">Livery</h4><ul id="lgList"></ul></aside>
@@ -304,10 +305,10 @@ pre.ascii{margin:0;font:12px/1.25 var(--mono);color:#b8e6ff;background:#0a1220;b
   <div id="mapBox" class="glass" role="button" title="Tap to show / hide the map">
     <canvas id="minimap" width="368" height="368" aria-label="Track minimap"></canvas>
     <dl id="lapBox">
-      <dt>Lap</dt><dd id="lapN">1</dd>
-      <dt>Current</dt><dd id="lapCur">0:00.000</dd>
-      <dt>Last</dt><dd id="lapLast">--:--.---</dd>
-      <dt>Best</dt><dd id="lapBest" class="best">--:--.---</dd>
+      <dt id="lapNL">Lap</dt><dd id="lapN">1</dd>
+      <dt id="lapCurL">Current</dt><dd id="lapCur">0:00.000</dd>
+      <dt id="lapLastL">Last</dt><dd id="lapLast">--:--.---</dd>
+      <dt id="lapBestL">Best</dt><dd id="lapBest" class="best">--:--.---</dd>
     </dl>
   </div>
   <div id="lapToast" class="glass"></div>
@@ -1685,10 +1686,253 @@ function buildRS6() {
   return car;
 }
 
+
+/* =====================================================================
+   Ridgeback 4x4 rock crawler (original design) — procedural build
+   Short wheelbase, solid axles, long-travel coilovers, 37" tyres.
+   Units: metres. +Z forward, +X left, +Y up. Ground at y = 0.
+   ===================================================================== */
+function buildCrawler() {
+  const car = newCar('crawler');
+  const A = car.asm;
+  const zf = 1.30, zr = -1.30, R = .47, tx = .93;
+  const M = {
+    paint: physMat('#C9B48A', { m: .15, r: .5, cc: .7, ccr: .12, env: .55 }),
+    paintPO: physMat('#C9B48A', { m: .15, r: .5, cc: .7, ccr: .12, env: .55, po: true }),
+    black: stdMat('#1b1c1e', { r: .78 }),
+    blackPO: stdMat('#1b1c1e', { r: .78, po: true }),
+    gloss: physMat('#141517', { m: .2, r: .25, cc: 1, ccr: .05 }),
+    glass: physMat('#1C232B', { m: 0, r: .04, cc: 0, opacity: .82, env: 1.25 }),
+    steel: stdMat('#2c2f33', { m: .75, r: .45 }),
+    tube: stdMat('#232528', { m: .6, r: .4 }),
+    tire: stdMat('#161618', { r: .92, env: .5 }),
+    rim: stdMat('#3a3328', { m: .7, r: .38 }),
+    rimIn: stdMat('#2a251d', { m: .6, r: .45, side: THREE.DoubleSide }),
+    bolt: stdMat('#c7ccd2', { m: 1, r: .25 }),
+    disc: stdMat('#767a80', { m: .85, r: .42 }),
+    spring: stdMat('#F97316', { r: .4, m: .2 }),
+    shock: stdMat('#d9dde2', { m: .9, r: .22 }),
+    led: stdMat('#EAF4FF', { emissive: '#EAF4FF', ei: 1.8, po: true }),
+    amber: stdMat('#E88B1A', { emissive: '#E88B1A', ei: .9, po: true }),
+    tail: stdMat('#5a0a0e', { emissive: '#C4161C', ei: 1.7, po: true }),
+    interior: stdMat('#1a1b1e', { r: .8 }),
+    alu: stdMat('#a2a8b0', { m: .85, r: .32 }),
+    dark: stdMat('#3a3e45', { m: .7, r: .42 }),
+    exhaust: stdMat('#8b8f95', { m: .95, r: .3 }),
+    cable: stdMat('#ff6b1a', { r: .45 }),
+    batt: stdMat('#2b2f36', { m: .4, r: .45 }),
+    battTop: stdMat('#FBBF24', { r: .5 }),
+    canvas: stdMat('#4b5136', { r: .9 }),
+    jerry: stdMat('#3f5a2a', { r: .6, m: .2 }),
+    rubber: stdMat('#1d1e20', { r: .8 }),
+  };
+  car.M = M;
+
+  /* ---------------- BODY: boxy tub with wheel arches ---------------- */
+  const AR = .70, ay = R;
+  const a0 = Math.asin((.95 - ay) / AR);
+  const arch = zc => { const out = []; for (let k = 0; k <= 14; k++) { const t = PI - a0 - (PI - 2 * a0) * k / 14; out.push([zc + AR * Math.cos(t), ay + AR * Math.sin(t)]); } return out; };
+  const tub = [
+    [2.02, .95], [2.05, 1.26], [1.98, 1.36], [1.20, 1.42], [.80, 1.46], [-1.98, 1.46], [-2.04, 1.40], [-2.04, .95],
+    ...arch(zr), ...arch(zf),
+  ];
+  P(A.Body, profileExtrude(tub, -.86, .86, { bevel: .04, crease: 40 }), M.paint, 'body');
+  // inner wheel tubs (dark) so the arches read as openings
+  for (const zc of [zf, zr]) P(A.Body, gApply(new THREE.CylinderGeometry(AR - .02, AR - .02, 1.66, 28, 1, true, -.25, PI + .5), mRotZ(PI / 2)), stdMat('#0b0c0d', { r: .9, side: THREE.DoubleSide }), 'body', { pos: [0, ay, zc] });
+  // hood scoop + vents
+  P(A.Body, rbox(.62, .07, .55, .03), M.black, 'body', { pos: [0, 1.47, 1.45], rot: [-.05, 0, 0] });
+  for (let k = 0; k < 4; k++) P(A.Body, rbox(.5, .012, .04, .004), M.gloss, 'body', { pos: [0, 1.51, 1.30 + k * .1], rot: [-.05, 0, 0] });
+  // fender flares (black, bolt-on)
+  const flare = zc => {
+    const ao = Math.asin((.90 - ay) / (AR + .16)), ai = Math.asin((.90 - ay) / AR), pts = [];
+    for (let k = 0; k <= 16; k++) { const t = PI - ao - (PI - 2 * ao) * k / 16; pts.push([zc + (AR + .16) * Math.cos(t), ay + (AR + .16) * Math.sin(t)]); }
+    for (let k = 16; k >= 0; k--) { const t = PI - ai - (PI - 2 * ai) * k / 16; pts.push([zc + AR * Math.cos(t), ay + AR * Math.sin(t)]); }
+    return pts;
+  };
+  for (const zc of [zf, zr]) PM(A.Body, profileExtrude(flare(zc), .80, 1.06, { bevel: .015 }), M.black, 'body');
+  // grille: dark panel + three horizontal bars, round LED headlights, amber markers
+  P(A.Body, rbox(.86, .30, .04, .012), M.gloss, 'body', { pos: [0, 1.13, 2.06] });
+  for (const y of [1.04, 1.13, 1.22]) P(A.Body, rbox(.80, .035, .05, .01), M.black, 'body', { pos: [0, y, 2.08] });
+  for (const s of [1, -1]) {
+    P(A.Body, cylZ(.11, .06, 28), M.gloss, 'body', { pos: [s * .64, 1.15, 2.06] });
+    P(A.Body, new THREE.CircleGeometry(.085, 28), M.led, 'light', { pos: [s * .64, 1.15, 2.095] });
+    P(A.Body, gApply(new THREE.TorusGeometry(.098, .008, 6, 32), mRotX(0)), M.led, 'light', { pos: [s * .64, 1.15, 2.092] });
+    P(A.Body, rbox(.12, .05, .03, .01), M.amber, 'light', { pos: [s * .64, .99, 2.07] });
+    // taillights
+    P(A.Body, rbox(.10, .26, .03, .01), M.tail, 'light', { pos: [s * .74, 1.22, -2.06] });
+    // mirrors
+    P(A.Body, rbox(.06, .14, .18, .02), M.black, 'body', { pos: [s * .97, 1.62, .66] });
+    P(A.Body, boxBetween(V3(s * .86, 1.50, .70), V3(s * .95, 1.58, .68), .03, .03, V3(0, 1, 0)), M.black, 'body');
+    // rock sliders + side step
+    P(A.Body, tubeGeom([V3(s * .80, .80, .78), V3(s * .97, .80, .70), V3(s * .97, .80, -.70), V3(s * .80, .80, -.78)], .045, 30, 8), M.tube, 'body');
+    // door seam + handle
+    P(A.Body, rbox(.004, .50, .006, .002), M.gloss, 'body', { pos: [s * .865, 1.20, -.30] });
+    P(A.Body, rbox(.02, .03, .14, .008), M.black, 'body', { pos: [s * .87, 1.36, -.12] });
+  }
+  // front bumper with winch + recovery shackles, rear bumper
+  P(A.Body, rbox(1.94, .24, .20, .03), M.steel, 'body', { pos: [0, .86, 2.16] });
+  P(A.Body, rbox(.52, .2, .2, .03), M.dark, 'body', { pos: [0, .90, 2.28] });
+  P(A.Body, cylX(.07, .36, 20), M.black, 'body', { pos: [0, .90, 2.30] });
+  P(A.Body, tubeGeom([V3(.55, .97, 2.24), V3(.42, 1.32, 2.20), V3(-.42, 1.32, 2.20), V3(-.55, .97, 2.24)], .03, 30, 8), M.tube, 'body');
+  for (const s of [1, -1]) P(A.Body, new THREE.TorusGeometry(.045, .015, 8, 20), M.spring, 'body', { pos: [s * .72, .80, 2.29], rot: [PI / 2, 0, 0] });
+  P(A.Body, rbox(1.84, .22, .18, .03), M.steel, 'body', { pos: [0, .88, -2.12] });
+  // spare tyre on a swing-out carrier
+  const spare = latheX([[.22, -.15], [.40, -.165], [.46, -.15], [.47, -.08], [.47, .08], [.46, .15], [.40, .165], [.22, .15]], 40, 4);
+  P(A.Body, gApply(spare, mRotY(PI / 2)), M.tire, 'body', { pos: [0, 1.32, -2.30] });
+  P(A.Body, cylZ(.22, .05, 24), M.rim, 'body', { pos: [0, 1.32, -2.42] });
+  // jerry cans in the bed
+  for (const x of [.45, .18]) P(A.Body, rbox(.16, .42, .32, .03), M.jerry, 'body', { pos: [x, 1.66, -1.75] });
+
+  /* ---------------- CAB: glass box, roof, pillars, cage over the bed, interior ---------------- */
+  const glass = P(A.Cab, profileExtrude([[.74, 1.46], [.56, 2.04], [-1.02, 2.06], [-1.04, 1.46]], -.80, .80, { bevel: .02 }), M.glass, 'glass', { noMerge: true });
+  glass.renderOrder = 1;
+  P(A.Cab, rbox(1.72, .07, 1.66, .03), M.paint, 'cab', { pos: [0, 2.09, -.24] });
+  for (const s of [1, -1]) {
+    P(A.Cab, boxBetween(V3(s * .80, 1.46, .75), V3(s * .80, 2.06, .55), .07, .07), M.black, 'cab');
+    P(A.Cab, rbox(.07, .6, .1, .02), M.black, 'cab', { pos: [s * .80, 1.76, -.30] });
+    P(A.Cab, rbox(.07, .6, .1, .02), M.black, 'cab', { pos: [s * .80, 1.76, -1.0] });
+    // exposed cage over the bed
+    P(A.Cab, tubeGeom([V3(s * .78, 2.05, -1.02), V3(s * .80, 1.95, -1.55), V3(s * .82, 1.62, -1.98), V3(s * .82, 1.47, -2.0)], .035, 30, 8), M.tube, 'cab');
+  }
+  P(A.Cab, cylX(.035, 1.62, 12), M.tube, 'cab', { pos: [0, 1.90, -1.65] });
+  P(A.Cab, rbox(1.62, .05, .06, .01), M.black, 'cab', { pos: [0, 2.05, .56] });
+  // roof rack + LED light bar
+  for (const s of [1, -1]) P(A.Cab, rbox(.04, .05, 1.5, .01), M.black, 'cab', { pos: [s * .74, 2.16, -.28] });
+  for (let k = 0; k < 4; k++) P(A.Cab, rbox(1.5, .03, .04, .01), M.black, 'cab', { pos: [0, 2.17, -.9 + k * .4] });
+  P(A.Cab, rbox(1.3, .08, .08, .02), M.gloss, 'cab', { pos: [0, 2.20, .42] });
+  P(A.Cab, rbox(1.24, .05, .01, .005), M.led, 'light', { pos: [0, 2.20, .465] });
+  // snorkel up the right A-pillar
+  P(A.Cab, tubeGeom([V3(-.98, 1.30, 1.05), V3(-.99, 1.48, .86), V3(-.98, 1.95, .68), V3(-.95, 2.08, .64)], .055, 30, 10), M.black, 'cab');
+  P(A.Cab, rbox(.16, .12, .16, .04), M.black, 'cab', { pos: [-.94, 2.13, .66] });
+  // interior
+  for (const s of [1, -1]) {
+    P(A.Cab, rbox(.46, .14, .48, .05), M.interior, 'cab', { pos: [s * .38, 1.42, -.40] });
+    P(A.Cab, rbox(.44, .58, .12, .05), M.interior, 'cab', { pos: [s * .38, 1.72, -.66], rot: [-.15, 0, 0] });
+  }
+  P(A.Cab, rbox(1.5, .14, .32, .03), M.interior, 'cab', { pos: [0, 1.56, .48] });
+  P(A.Cab, new THREE.TorusGeometry(.17, .02, 8, 32), M.interior, 'cab', { pos: [.38, 1.66, .24], rot: [-.45, 0, 0] });
+  // windshield wiper
+  P(A.Cab, rbox(.5, .012, .015, .004), M.black, 'cab', { pos: [.2, 1.50, .73], rot: [0, 0, .25] });
+
+  /* ---------------- ENGINE: 5.7L V8, radiator, transfer case, exhaust ---------------- */
+  const E = A.Engine, ei = { internal: true };
+  P(E, rbox(.42, .34, .62, .04), M.alu, 'engine', { ...ei, pos: [0, 1.02, 1.28] });
+  for (const s of [1, -1]) {
+    P(E, rbox(.16, .14, .60, .03), M.dark, 'engine', { ...ei, pos: [s * .22, 1.24, 1.28], rot: [0, 0, -s * .55] });
+    P(E, tubeGeom([V3(s * .30, 1.05, 1.5), V3(s * .38, .82, 1.3), V3(s * .36, .74, .8)], .03, 20, 8), M.exhaust, 'engine', ei);
+  }
+  P(E, rbox(.30, .10, .44, .03), M.alu, 'engine', { ...ei, pos: [0, 1.30, 1.28] });
+  P(E, rbox(1.0, .52, .06, .01), M.dark, 'engine', { ...ei, pos: [0, 1.12, 1.90] });
+  P(E, rbox(.30, .26, .50, .04), M.alu, 'engine', { ...ei, pos: [0, .92, .62] });   // gearbox
+  P(E, rbox(.26, .30, .26, .04), M.dark, 'engine', { ...ei, pos: [0, .86, .22] });   // transfer case
+  P(E, tubeGeom([V3(-.30, .78, .7), V3(-.40, .74, 0), V3(-.42, .76, -1.4), V3(-.55, .86, -2.05)], .035, 30, 8), M.exhaust, 'engine', ei);
+  P(E, rbox(.18, .14, .5, .04), M.exhaust, 'engine', { ...ei, pos: [-.42, .76, -.6] });
+
+  /* ---------------- BATTERY: dual batteries + winch and lighting cables ---------------- */
+  const B = A.Battery;
+  for (const s of [1, -1]) {
+    P(B, rbox(.24, .20, .30, .02), M.batt, 'battery', { ...ei, pos: [s * .58, 1.15, 1.62] });
+    P(B, new THREE.BoxGeometry(.2, .01, .05), M.battTop, 'battery', { ...ei, pos: [s * .58, 1.255, 1.62] });
+  }
+  P(B, tubeGeom([V3(.58, 1.26, 1.70), V3(.4, 1.0, 2.0), V3(.1, .92, 2.24)], .012, 20, 6), M.cable, 'cable', ei);
+  P(B, tubeGeom([V3(-.58, 1.26, 1.55), V3(-.7, 1.6, 1.0), V3(-.72, 2.0, .6), V3(0, 2.18, .45)], .01, 30, 6), M.cable, 'cable', ei);
+
+  /* ---------------- FRAME: boxed ladder frame, skid plate ---------------- */
+  const F = A.Frame;
+  for (const s of [1, -1]) {
+    P(F, rbox(.09, .17, 4.0, .02), M.steel, 'frame', { pos: [s * .46, .78, 0] });
+    for (const z of [zf, zr]) P(F, rbox(.12, .22, .26, .02), M.steel, 'frame', { pos: [s * .46, .96, z] }); // coilover towers
+  }
+  for (const z of [1.95, 1.0, .2, -.7, -1.9]) P(F, rbox(.92, .09, .09, .015), M.steel, 'frame', { pos: [0, .78, z] });
+  P(F, planExtrude([[.42, .9], [-.42, .9], [-.42, -.3], [.42, -.3]], .64, .67), M.steel, 'frame');
+
+  /* ---------------- AXLES: solid front / rear axles, diffs, driveshafts ---------------- */
+  const X = A.Axles;
+  for (const z of [zf, zr]) {
+    P(X, cylX(.06, 1.62, 16), M.dark, 'axle', { pos: [0, ay, z] });
+    P(X, sphereGeom(.15, 20, 14), M.dark, 'axle', { pos: [.14, ay, z], scale: [1, 1, .8] });
+    P(X, cylZ(.11, .04, 20), M.alu, 'axle', { pos: [.14, ay, z + (z > 0 ? -.13 : .13)] });
+  }
+  P(X, cylZ(.032, 1.0, 12), M.alu, 'axle', { pos: [.07, .66, .76], rot: [.2, 0, 0] });
+  P(X, cylZ(.035, 1.38, 12), M.alu, 'axle', { pos: [.07, .64, -.55], rot: [-.08, 0, 0] });
+
+  /* ---------------- SUSPENSION: long-travel coilovers + 4-link ---------------- */
+  const sL = new THREE.Group(); A.Suspension.add(sL);
+  const rod = (a, b, r = .025, mat = M.tube) => { const d = new THREE.Vector3().subVectors(b, a), m = P(sL, rodGeom(d.length(), r, 8), mat, 'susp'); m.position.addVectors(a, b).multiplyScalar(.5); m.quaternion.setFromUnitVectors(V3(0, 1, 0), d.normalize()); return m; };
+  const coil = (x, y0, y1, z) => {
+    const pts = [], turns = 7, rr = .075;
+    for (let k = 0; k <= turns * 16; k++) { const t = k / 16 * TAU; pts.push(V3(x + rr * Math.cos(t), y0 + .06 + (y1 - y0 - .14) * k / (turns * 16), z + rr * Math.sin(t))); }
+    P(sL, tubeGeom(pts, .012, turns * 16, 6), M.spring, 'susp');
+    P(sL, cylZ(.035, y1 - y0, 12), M.shock, 'susp', { pos: [x, (y0 + y1) / 2, z], rot: [PI / 2, 0, 0] });
+  };
+  for (const z of [zf, zr]) {
+    coil(.62, ay + .02, 1.16, z);
+    const sgn = z > 0 ? -1 : 1;
+    rod(V3(.55, ay - .04, z), V3(.46, .70, z + sgn * .85));
+    rod(V3(.30, ay + .10, z), V3(.30, .82, z + sgn * .70), .022);
+  }
+  const sR = mirrorGroup(sL, A.Suspension);
+
+  /* ---------------- WHEELS: 17" beadlocks, 37" mud-terrain tyres ---------------- */
+  const rr = .225, hw = .165;
+  const lug = rbox(.15, .045, .10, .012), shoulder = rbox(.05, .05, .09, .012);
+  const wheel = (x, z, front) => {
+    const ex = new THREE.Group(), pivot = new THREE.Group(), spin = new THREE.Group();
+    pivot.position.set(x, R, z); if (x < 0) pivot.scale.x = -1;
+    ex.add(pivot); pivot.add(spin); A.Wheels.add(ex);
+    const rs = .06, pf = [[rr + .004, -hw * .9], [rr + .02, -hw], [.36, -hw - .01]];
+    for (let i = 0; i <= 6; i++) { const t = i / 6 * PI / 2; pf.push([R - .03 - rs + rs * Math.sin(t), -(hw - rs) - rs * Math.cos(t)]); }
+    for (let i = 0; i <= 6; i++) { const t = i / 6 * PI / 2; pf.push([R - .03 - rs + rs * Math.cos(t), (hw - rs) + rs * Math.sin(t)]); }
+    pf.push([.36, hw + .01], [rr + .02, hw], [rr + .004, hw * .9], [rr + .004, -hw * .9]);
+    P(spin, latheX(pf, 48, 4), M.tire, 'tire');
+    // tread lugs (two staggered rows) and sidewall shoulder blocks
+    const nL = 18;
+    for (let k = 0; k < nL; k++) for (const row of [-1, 1]) {
+      const a = (k + (row > 0 ? .5 : 0)) / nL * TAU;
+      P(spin, lug, M.tire, 'tire', { pos: [row * .075, (R - .025) * Math.cos(a), (R - .025) * Math.sin(a)], rot: [a, 0, 0] });
+      P(spin, shoulder, M.tire, 'tire', { pos: [row * (hw + .005), (R - .07) * Math.cos(a), (R - .07) * Math.sin(a)], rot: [a, 0, 0] });
+    }
+    P(spin, cylX(rr, hw * 1.8, 32, true), M.rimIn, 'wheel');
+    P(spin, cylX(rr - .01, .03, 32), M.rim, 'wheel', { pos: [hw * .55, 0, 0] });
+    // beadlock ring + bolts
+    P(spin, gApply(new THREE.TorusGeometry(rr - .012, .016, 6, 48), mRotY(PI / 2)), M.rim, 'wheel', { pos: [hw * .9, 0, 0] });
+    for (let k = 0; k < 16; k++) { const a = k / 16 * TAU; P(spin, cylX(.008, .02, 6), M.bolt, 'wheel', { pos: [hw * .95, (rr - .012) * Math.cos(a), (rr - .012) * Math.sin(a)] }); }
+    for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; P(spin, boxBetween(V3(hw * .6, .06 * Math.cos(a), .06 * Math.sin(a)), V3(hw * .6, (rr - .03) * Math.cos(a), (rr - .03) * Math.sin(a)), .03, .02), M.rim, 'wheel'); }
+    P(spin, cylX(.065, .05, 20), M.rim, 'wheel', { pos: [hw * .62, 0, 0] });
+    P(spin, cylX(.03, .02, 16), M.bolt, 'wheel', { pos: [hw * .68, 0, 0] });
+    P(pivot, cylX(.17, .03, 32), M.disc, 'wheel', { pos: [-.05, 0, 0] });
+    car.wheels.push({ pivot, spin, x, z, R, front, hw });
+    explodePart(car, 'Wheels', ex, [Math.sign(x) * 1.5, 0, 0]);
+  };
+  wheel(tx, zf, true); wheel(-tx, zf, true); wheel(tx, zr, false); wheel(-tx, zr, false);
+
+  explodePart(car, 'Cab', A.Cab, [0, 1.6, 0]);
+  explodePart(car, 'Body', A.Body, [0, .9, 0]);
+  explodePart(car, 'Engine', A.Engine, [0, .35, 1.5]);
+  explodePart(car, 'Battery', A.Battery, [0, .55, 1.1]);
+  explodePart(car, 'Frame', A.Frame, [0, 0, 0]);
+  explodePart(car, 'Axles', A.Axles, [0, -.05, 0]);
+  explodePart(car, 'Suspension', sL, [.6, .3, 0]);
+  explodePart(car, 'Suspension', sR, [-.6, .3, 0]);
+
+  finalizeCar(car, {
+    Cab: 'Glass cab · roof rack · cage · snorkel', Body: 'Tub · flares · bumpers · winch', Engine: '5.7L V8 · 4-spd · 2-spd transfer',
+    Battery: 'Dual batteries · winch cabling', Frame: 'Boxed ladder frame · skid plate', Axles: 'Solid axles · lockers · shafts',
+    Suspension: 'Long-travel coilovers · 4-link', Wheels: '17" beadlocks · 37" mud tyres',
+  });
+  car.info = {
+    kicker: 'Rock Crawler · 4x4', title: 'Ridgeback 4x4 Crawler', sub: 'Concept · 5.7 V8 · 37" tyres · 4.48 × 2.12 × 2.24 m',
+    accent: '#F97316', accentInk: '#1a0d02',
+    L: 4.48, W: 2.12, H: 2.24, cam: { r: 9.6, phi: 1.2, theta: .82, ty: .95 },
+    livery: [['Desert Sand', '#C9B48A'], ['Textured Black', '#1b1c1e'], ['Bronze beadlocks', '#3a3328'], ['Coil springs', '#F97316'], ['Tinted Glass', '#1C232B'], ['LED White', '#EAF4FF'], ['Taillight Red', '#C4161C']],
+  };
+  return car;
+}
+
 /* =====================================================================
    App state, view modes, exploded view, labels, legend, build spec
    ===================================================================== */
-const S = { carId: 'f1', car: null, cars: {}, view: 'showcase', exploded: false, exP: 0, exE: 0, drive: false, terrain: 'snow', viewBusy: false };
+const S = { carId: 'f1', car: null, cars: {}, view: 'showcase', exploded: false, exP: 0, exE: 0, drive: false, terrains: { rs6: 'snow', crawler: 'rocks' }, viewBusy: false };
 const $ = id => document.getElementById(id);
 const ASM_DOT = { Cab: '#9fd6ff', Body: '#cfe6ff', Engine: '#FF6B1A', Battery: '#FBBF24', Frame: '#60A5FA', Axles: '#22D3EE', Suspension: '#FF6B1A', Wheels: '#cbd5e1' };
 
@@ -1859,7 +2103,7 @@ function updateDims() {
 /* ---------- legend ---------- */
 function legendHTML(v) {
   const car = S.car;
-  if (v === 'showcase') return { t: car.id === 'f1' ? 'Livery · 2020' : 'Paint & trim', items: car.info.livery.map(([n, h]) => `<li><span class="sw" style="background:${h}"></span>${n}<em>${h}</em></li>`) };
+  if (v === 'showcase') return { t: car.id === 'f1' ? 'Livery · 2020' : car.id === 'crawler' ? 'Paint & armour' : 'Paint & trim', items: car.info.livery.map(([n, h]) => `<li><span class="sw" style="background:${h}"></span>${n}<em>${h}</em></li>`) };
   if (v === 'wireframe') return { t: 'CAD wireframe', items: [
     `<li><span class="sw line" style="background:#38BDF8"></span>Exterior edges<em>#38BDF8</em></li>`,
     `<li><span class="sw line" style="background:rgba(56,189,248,.35)"></span>Internal systems<em>30%</em></li>`,
@@ -1938,6 +2182,34 @@ const SPEC = {
         \________________________________________________________/
         1.951 m wide                                       4.995 m long`,
   },
+};
+SPEC.crawler = {
+  dims: [['Length (bumper to spare)', 4.48], ['Width (over flares)', 2.12], ['Height (to light bar)', 2.24], ['Wheelbase', 2.60], ['Axle track', 1.86], ['Tyre OD (37")', .94], ['Tyre width', .33], ['Rim (17" beadlock)', .45], ['Suspension travel', .48]],
+  visible: ['Boxy steel tub with deep wheel arches', 'Bolt-on black fender flares', 'Round LED headlights, three-bar grille, amber markers', 'Steel front bumper with winch and red-orange shackles', 'Rock sliders and steel rear bumper', 'Swing-out spare 37" tyre and jerry cans', 'Glass cab with black pillars and roof rack', 'Roof LED light bar and exposed rear cage', 'Raised air-intake snorkel', '17" bronze beadlock wheels with bolt ring', '37" mud-terrain tyres with staggered lugs', 'Orange long-travel coil springs'],
+  internal: [['5.7L V8 with 4-speed gearbox', 1], ['2-speed transfer case (low range)', 1], ['Dual batteries for winch and lights', 1], ['Boxed ladder frame and skid plate', 0], ['Solid front and rear axles with lockers', 1], ['Long-travel coilovers on a 4-link', 0], ['Exhaust routed high along the frame', 1]],
+  note: 'An original concept vehicle, not a production model. Proportions are typical of a short-wheelbase rock crawler on 37" tyres.',
+  side: String.raw`
+ SIDE (front -->)
+                       ___light bar___
+                  ____|_______________|___
+     cage   ____/|        roof           |\  snorkel
+    ___/   |    ||  glass      | glass   | \|
+   |spare| |____||_____________|_________|__\________
+   | (O) |  |            tub                    [=]grille|=winch
+   |_____|__|   ____                     ____    |______|
+         \_____/ @@ \___rock sliders____/ @@ \___/
+               \_@@_/                   \_@@_/
+                 37"                      37"
+   |<------------------------ 4.48 m ------------------------>|
+               |<-------------- 2.60 m -------------->|`,
+  top: String.raw`
+ TOP (front -->)
+        ____                                      ____
+   [O] |####|____________________________________|####|  ||
+   [O] |####|  bed + cage  |  cab / roof rack  |  hood  |##|| winch
+   [O] |####|______________|___________________|________|##||
+        |####|                                      |####|
+        2.12 m over flares                      4.48 m long`,
 };
 const escH = t => t.replace(/^\n/, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 function fmtLen(m) {
@@ -2405,7 +2677,131 @@ function buildRoad() {
     },
   };
 }
-const ENV_BUILDERS = { track: buildTrack, snow: buildSnow, dirt: buildDirt, road: buildRoad };
+/* ---------------- Rock Crawl: canyon course with gates (crawler / RS6) ----------------
+   A walled loop through a sandstone canyon. Sections, in driving order:
+   boulder garden → off-camber side-hill → moguls (articulation) → hill climb + steep drop →
+   boulder field → sand wash → ledge staircase → descent → final boulder garden. */
+function buildRocks() {
+  const g = new THREE.Group(), obs = new Obstacles();
+  const n1 = makePerlin(81), n2 = makePerlin(82), n3 = makePerlin(83), r = rng(84);
+  const ctrl = []; for (let k = 0; k < 16; k++) { const a = k / 16 * TAU, rad = 62 + 15 * Math.sin(2 * a + .5) + 8 * Math.sin(3 * a + 1.9); ctrl.push([Math.cos(a) * rad * 1.3, Math.sin(a) * rad]); }
+  const trail = makeLoop(ctrl, 1), n = trail.n, ds = trail.ds;
+  const win = (u, a, b, e = .012) => smoothstep(a, a + e, u) * (1 - smoothstep(b - e, b, u));
+  const stair = u => {
+    if (u < .58) return 0;
+    if (u < .67) { const t = (u - .58) / .09 * 7, k = Math.floor(t), f = t - k; return .55 * (k + smoothstep(0, .2, f)); }
+    return 3.85 * (1 - smoothstep(.70, .78, u));
+  };
+  const RH = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const u = i / n;
+    RH[i] = 3 * Math.sin(TAU * u + .4) + 1.5 * Math.sin(3 * TAU * u + 2)
+      + 8 * (smoothstep(.28, .33, u) - smoothstep(.355, .41, u))   // hill climb (~28°), drop (~26°)
+      + stair(u);
+  }
+  const SAND = [.535, .575];
+  // boulders in trail space → world positions, bucketed for fast lookup
+  const bould = [], bcell = 4, bmap = new Map();
+  for (const [a, b, count] of [[.04, .11, 22], [.42, .53, 30], [.79, .92, 30], [.13, .19, 6]]) {
+    for (let k = 0; k < count; k++) {
+      const i = Math.floor((a + r() * (b - a)) * n), lat = (r() - .5) * 10;
+      const x = trail.P[i * 2] + trail.N[i * 2] * lat, z = trail.P[i * 2 + 1] + trail.N[i * 2 + 1] * lat;
+      const rad = .8 + r() * 1.2, h = .3 + r() * .75;
+      const o = [x, z, rad, h]; bould.push(o);
+      for (let ax = Math.floor((x - rad) / bcell); ax <= Math.floor((x + rad) / bcell); ax++)
+        for (let az = Math.floor((z - rad) / bcell); az <= Math.floor((z + rad) / bcell); az++) { const key = ax + ',' + az; if (!bmap.has(key)) bmap.set(key, []); bmap.get(key).push(o); }
+    }
+  }
+  const boulderH = (x, z) => {
+    const L = bmap.get(Math.floor(x / bcell) + ',' + Math.floor(z / bcell)); if (!L) return 0;
+    let h = 0;
+    for (const [bx, bz, rad, bh] of L) { const q = ((x - bx) ** 2 + (z - bz) ** 2) / (rad * rad); if (q < 1) h = Math.max(h, bh * Math.pow(1 - q, .55) * (1 + .2 * n3(x * 1.3, z * 1.3))); }
+    return h;
+  };
+  const far = (x, z) => 21 + 4 * fbm(n1, x / 70, z / 70, 3) + 1.5 * fbm(n2, x / 14, z / 14, 2);
+  const floorH = (x, z, i, lat) => {
+    const u = i / n, s = i * ds;
+    let h = RH[i] + .12 * n3(x / 2.2, z / 2.2) + .05 * n2(x / .9, z / .9);
+    h += win(u, .12, .20) * .40 * lat;                                         // off-camber
+    h += win(u, .205, .26) * .5 * Math.sin(s * .55) * Math.sin(lat * .75 + .5); // moguls
+    if (u > SAND[0] && u < SAND[1]) h -= .1 * win(u, SAND[0], SAND[1]);
+    return h + boulderH(x, z);
+  };
+  const hg = new HeightGrid(270, 384, (x, z) => {
+    const [d, i] = trail.dist(x, z);
+    if (i < 0) return far(x, z);
+    const lat = trail.lat(x, z, i), a = Math.abs(lat);
+    const inner = floorH(x, z, i, clamp(lat, -7, 7));
+    return lerp(inner, far(x, z), Math.pow(smoothstep(6.4, 13.5, a), .8));
+  });
+  // sandstone palette: sandy floor, banded cliffs
+  const sand = col('#d9b487'), worn = col('#b48a5f'), rock = col('#c0663b'), dark = col('#86401f'), light = col('#e4bf95'), tmp = new THREE.Color();
+  const tex = noiseTex(128, [255, 255, 255], .16, 85, { repeat: [1, 1] });
+  g.add(terrainMesh(hg, (c, x, z, h, sl) => {
+    const [d, i] = trail.dist(x, z);
+    c.copy(sand).lerp(light, clamp(.5 + n2(x / 20, z / 20), 0, 1) * .5);
+    if (i >= 0 && d < 6.2) { const u = i / n; c.lerp(worn, .35); if (u > SAND[0] && u < SAND[1]) c.copy(light); }
+    const band = .5 + .5 * Math.sin(h * 1.25 + 2 * n2(x / 30, z / 30));
+    tmp.copy(rock).lerp(dark, band * .7);
+    c.lerp(tmp, smoothstep(.35, .9, sl));
+  }, { rough: .97, map: tex }));
+  // decor: rocks and shrubs on the mesa, hoodoo spires, all outside the walls
+  const outside = (x, z, m) => { const [d] = trail.dist(x, z); return d > m; };
+  const rm = stdMat('#ffffff', { r: .95, flat: true }); rm.vertexColors = true;
+  scatter(g, rockGeom(17, '#d39a6a', '#8a4426'), rm, 220, () => { const x = (r() - .5) * 260, z = (r() - .5) * 260; if (!outside(x, z, 10)) return null; const s = .8 + r() * 3.2; return { x, y: hg.at(x, z) - s * .35, z, rot: r() * TAU, sx: s, sy: s * (.6 + r() * .6), sz: s * (.8 + r() * .5) }; }, null, 0);
+  const shrub = mergeGeoms([paint(new THREE.IcosahedronGeometry(1, 0).scale(1, .7, 1).translate(0, .5, 0), col('#6b6a3a')), paint(new THREE.IcosahedronGeometry(.7, 0).translate(.7, .5, .3), col('#7d7a45'))]);
+  const sm = stdMat('#ffffff', { r: .95, flat: true }); sm.vertexColors = true;
+  scatter(g, shrub, sm, 260, () => { const x = (r() - .5) * 260, z = (r() - .5) * 260; if (!outside(x, z, 9)) return null; const s = .4 + r() * .8; return { x, y: hg.at(x, z) - .1, z, rot: r() * TAU, sx: s, sy: s, sz: s }; }, null, 0);
+  const hoodoo = (() => {
+    const parts = [], cs = [col('#c96a3d'), col('#e0b48a'), col('#a5512b')];
+    let y = 0; for (let k = 0; k < 5; k++) { const h = 1.6 + k * .2, rb = 1.6 - k * .22, rt = rb * .82; const c = new THREE.CylinderGeometry(rt, rb, h, 7, 1); c.translate(0, y + h / 2, 0); paint(c, cs[k % 3]); parts.push(c); y += h; }
+    const cap = new THREE.CylinderGeometry(1.1, .7, .7, 7, 1); cap.translate(0, y + .35, 0); paint(cap, col('#7a3a1c')); parts.push(cap);
+    return mergeGeoms(parts);
+  })();
+  scatter(g, hoodoo, sm, 40, () => { const x = (r() - .5) * 250, z = (r() - .5) * 250; if (!outside(x, z, 22)) return null; const s = .7 + r() * .9; return { x, y: hg.at(x, z) - .5, z, rot: r() * TAU, sx: s, sy: s * (.8 + r() * .6), sz: s }; }, null, 0);
+  g.add(skyDome('#5f9bd6', '#f3dcc0', '#c98d5a'));
+  // gates: flagged posts either side of the trail just outside the rails
+  const RAIL = 6.9, GU = [0, .085, .165, .24, .343, .48, .575, .75, .87];
+  const gates = GU.map(u => Math.round(u * n) % n);
+  const poleGeo = new THREE.CylinderGeometry(.07, .09, 3.4, 8); poleGeo.translate(0, 1.7, 0);
+  const flagGeo = new THREE.PlaneGeometry(1.1, .7); flagGeo.translate(.55, 0, 0);
+  const poleMat = stdMat('#f4f4f2', { r: .6 }), gateObjs = [];
+  gates.forEach((i, k) => {
+    const yaw = Math.atan2(trail.T[i * 2], trail.T[i * 2 + 1]);
+    const mat = stdMat(k === 0 ? '#111111' : '#F97316', { r: .6, side: THREE.DoubleSide, emissive: k === 0 ? '#000000' : '#F97316', ei: .25 });
+    for (const s of [1, -1]) {
+      const off = s * (RAIL + .6), x = trail.P[i * 2] + trail.N[i * 2] * off, z = trail.P[i * 2 + 1] + trail.N[i * 2 + 1] * off, y = hg.at(x, z) - .1;
+      const p = new THREE.Mesh(poleGeo, poleMat); p.position.set(x, y, z); p.castShadow = true; g.add(p);
+      const f = new THREE.Mesh(flagGeo, mat); f.position.set(x, y + 3.0, z); f.rotation.y = yaw + (s > 0 ? PI / 2 : -PI / 2); f.castShadow = true; g.add(f);
+    }
+    gateObjs.push({ i, mat, base: k === 0 ? '#111111' : '#F97316' });
+  });
+  // start / finish banner
+  {
+    const i = gates[0], yaw = Math.atan2(trail.T[i * 2], trail.T[i * 2 + 1]);
+    const chk = canvasTex(256, 32, (ctx, w, h) => { for (let y = 0; y < 2; y++) for (let x = 0; x < 16; x++) { ctx.fillStyle = (x + y) % 2 ? '#111' : '#f5f5f5'; ctx.fillRect(x * 16, y * 16, 16, 16); } });
+    const grp = new THREE.Group(); grp.position.set(trail.P[i * 2], RH[i], trail.P[i * 2 + 1]); grp.rotation.y = yaw; g.add(grp);
+    const steel = stdMat('#3b4049', { m: .6, r: .45 });
+    for (const s of [1, -1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.4, 6.5, .4), steel); p.position.set(s * (RAIL + .9), 3.25 - .4, 0); p.castShadow = true; grp.add(p); }
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(2 * RAIL + 2.2, .9, .2), new THREE.MeshStandardMaterial({ map: chk, roughness: .6 }));
+    banner.position.y = 5.9; banner.castShadow = true; grp.add(banner);
+  }
+  const surf = { h: 0, grip: .97, acc: .95, type: 'rock', kerb: 0, drag: .15 };
+  const spawnAt = k => { const i = (gates[k] - (k === 0 ? 10 : -3) + n) % n; return { x: trail.P[i * 2], z: trail.P[i * 2 + 1], yaw: Math.atan2(trail.T[i * 2], trail.T[i * 2 + 1]), i }; };
+  return {
+    key: 'rocks', group: g, obs, hg, loop: trail, rail: RAIL, minimap: true, lap: false, crawl: true, bounds: 130, particles: 'dirt',
+    gates, gateObjs, spawnAt, spawn: spawnAt(0),
+    sky: { top: '#5f9bd6', hor: '#f3dcc0', ground: '#c98d5a', fog: '#efd6b8', near: 90, far: 420, sun: V3(-.45, .72, .4).normalize(), hemiSky: '#ffe9cc', hemiGround: '#9a5a34', sunI: 2.5, hemiI: .62 },
+    heightAt: (x, z) => hg.at(x, z),
+    surface(x, z, i) {
+      const u = i / n; surf.h = hg.at(x, z);
+      if (u > SAND[0] && u < SAND[1]) { surf.grip = .72; surf.acc = .8; surf.type = 'sand'; surf.drag = .9; }
+      else { surf.grip = .97; surf.acc = .95; surf.type = 'rock'; surf.drag = .15; }
+      return surf;
+    },
+  };
+}
+const ENV_BUILDERS = { track: buildTrack, snow: buildSnow, dirt: buildDirt, road: buildRoad, rocks: buildRocks };
 function getEnv(k) {
   if (!ENVS[k]) {
     const e = ENV_BUILDERS[k]();
@@ -2475,13 +2871,14 @@ function disableTilt() { setTiltUI(false); lsSet('garage.tilt', '0'); }
 /* ---------------- handling difficulty ----------------
    grip: cornering limit · lat: how fast sideways slides are caught · yaw: how quickly the car settles
    steerRef: <1 trims steering at speed (harder to over-correct) · tc: traction control cuts throttle in a slide
+   surf: pulls slippery surfaces (snow, dirt, grass) toward full grip · tipOver: roll / pitch (rad) where the crawler rolls (Easy: never)
    abs: off lets the brakes lock (no steering) · power: throttle kicks the rear out · hb: grip left under handbrake */
 const HANDLING = {
-  easy:   { label: 'Easy',   grip: 1.3,  lat: 1.8, yaw: 1.6,  steerRef: .75, tc: true,  abs: true,  power: 0,   hb: .5,
-            tip: 'Easy · extra grip, traction control, stability assist' },
-  normal: { label: 'Normal', grip: 1,    lat: 1,   yaw: 1,    steerRef: 1,   tc: false, abs: true,  power: 0,   hb: .3,
+  easy:   { label: 'Easy',   grip: 1.3,  lat: 1.8, yaw: 1.6,  steerRef: .75, tc: true,  abs: true,  power: 0,   hb: .5, surf: .55, tipOver: 9,
+            tip: 'Easy · extra grip on every surface, traction control, stability assist' },
+  normal: { label: 'Normal', grip: 1,    lat: 1,   yaw: 1,    steerRef: 1,   tc: false, abs: true,  power: 0,   hb: .3, surf: 0,   tipOver: .80,
             tip: 'Normal · balanced, ABS on' },
-  hard:   { label: 'Hard',   grip: .86,  lat: .55, yaw: .7,   steerRef: 1.1, tc: false, abs: false, power: .8, hb: .2,
+  hard:   { label: 'Hard',   grip: .86,  lat: .55, yaw: .7,   steerRef: 1.1, tc: false, abs: false, power: .8, hb: .2, surf: 0,   tipOver: .70,
             tip: 'Hard · no assists, brakes can lock, throttle steers the rear' },
 };
 const H_ORDER = ['easy', 'normal', 'hard'];
@@ -2489,6 +2886,7 @@ let H = HANDLING[lsGet('garage.handling')] ? lsGet('garage.handling') : 'normal'
 function setHandling(k, announce = true) {
   H = k; lsSet('garage.handling', k);
   const b = $('btnHandling'); b.textContent = 'Handling: ' + HANDLING[k].label; b.dataset.level = k;
+  if (S.drive && ENV && ENV.crawl) crawlReset();
   if (announce) toast(HANDLING[k].tip);
 }
 function cycleHandling() { setHandling(H_ORDER[(H_ORDER.indexOf(H) + 1) % 3]); }
@@ -2499,6 +2897,7 @@ function cycleHandling() { setHandling(H_ORDER[(H_ORDER.indexOf(H) + 1) % 3]); }
 const ENG = {
   f1:  { idle: 4200, shift: 9800, max: 12400, cyl: 6, vol: .30, bright: 5.5, whine: .05, whineK: .34, sub: .25 },
   rs6: { idle: 800,  shift: 4300, max: 6900,  cyl: 8, vol: .42, bright: 3.2, whine: .018, whineK: .55, sub: .55 },
+  crawler: { idle: 700, shift: 2500, max: 4800, cyl: 8, vol: .46, bright: 2.6, whine: .035, whineK: .9, sub: .65 },
 };
 const SND = { ctx: null, on: lsGet('garage.sound') !== '0', rpm: 0, n: null };
 function audioInit() {
@@ -2533,7 +2932,7 @@ function audioUpdate(dt) {
   n.master.gain.setTargetAtTime(live ? .9 : 0, t, .08);
   if (!live) return;
   const P = PHYS[S.carId], E = ENG[S.carId], sp = Math.abs(D.vf);
-  const gp = clamp(sp / P.vmax, 0, .999) * 8, g = Math.floor(gp), fr = gp - g;
+  const gp = clamp(sp / P.vmax, 0, .999) * (P.gears || 8), g = Math.floor(gp), fr = gp - g;
   let rpmT = g === 0 ? E.idle + (E.max - E.idle) * fr : E.shift + (E.max - E.shift) * fr;
   if (sp < .6 || D.contact === 0) rpmT = Math.max(rpmT, E.idle + D.thr * (E.max - E.idle) * .8); // free revs
   SND.rpm = SND.rpm ? damp(SND.rpm, rpmT, rpmT < SND.rpm ? 9 : 14, dt) : E.idle;
@@ -2550,7 +2949,7 @@ function audioUpdate(dt) {
   n.ig.gain.setTargetAtTime(.05 * D.thr * (SND.rpm / E.max), t, .05);
   // tyres: squeal on tarmac, crunch on loose ground
   const slip = clamp((Math.abs(D.vr) - 1.2) / 5, 0, 1) * clamp(sp / 6, 0, 1) * (D.contact ? 1 : 0);
-  const loose = !/asphalt|kerb|road|track/.test(D.surfType);
+  const loose = !/asphalt|kerb|road|track|rock/.test(D.surfType);
   n.sb.frequency.setTargetAtTime(loose ? 420 : 1150 + 160 * Math.sin(t * 9), t, .05);
   n.sb.Q.value = loose ? .7 : 9;
   n.sg.gain.setTargetAtTime((loose ? .16 : .55) * slip, t, .05);
@@ -2584,6 +2983,9 @@ const PHYS = {
     cam: { dist: 6.6, h: 1.75, look: 1.2, ly: .55, fov: 54 }, rad: .95, maxMph: 220 },
   rs6: { vmax: 85, accel: 8.6, brake: 12.5, rev: 5, revMax: 10, steerMax: .50, steerRef: 14, latGrip: 9.5, aLat: () => 10.5, L: 2.929, T: 1.66, hcg: .52, freq: 1.45, zeta: .42, travel: .11, droop: .08, roll: .3, dragK: .0005, kRoll: .55, kPitch: 1,
     cam: { dist: 7.6, h: 2.45, look: 1.2, ly: .95, fov: 55 }, rad: 1.05, maxMph: 200 },
+  // rock crawler: low-range torque, hill hold, long-travel suspension, tips over past ~40°
+  crawler: { vmax: 17, accel: 7.5, brake: 10, rev: 5, revMax: 6, steerMax: .62, steerRef: 9, latGrip: 9, aLat: () => 8.5, L: 2.6, T: 1.86, hcg: .9, freq: 1.25, zeta: .65, travel: .24, droop: .24, roll: .45, dragK: .0012, kRoll: .22, kPitch: .5,
+    cam: { dist: 7.4, h: 3.0, look: 1.4, ly: 1.15, fov: 56 }, rad: 1.15, maxMph: 40, gears: 4, tiltMax: .9, slopeMax: 1.2, lowRange: 1.8, crawl: true },
 };
 const D = {
   x: 0, z: 0, yaw: 0, vx: 0, vz: 0, vf: 0, vr: 0, yawRate: 0, thr: 0, brk: 0, hand: 0, steerIn: 0, steer: 0,
@@ -2648,6 +3050,15 @@ function placeCar(sp) {
   const h = ENV.heightAt(sp.x, sp.z) + (ENV.key === 'track' ? .03 : 0);
   D.y = h; for (let i = 0; i < 4; i++) { D.g[i] = D.gPrev[i] = h; D.comp[i] = 0; }
   const P = PHYS[S.carId];
+  // start aligned with the ground under each wheel, so a spawn on a slope doesn't compress the springs and launch the car
+  if (ENV.key !== 'track') {
+    const fx = Math.sin(sp.yaw), fz = Math.cos(sp.yaw), lx = Math.cos(sp.yaw), lz = -Math.sin(sp.yaw), ws = S.car.wheels;
+    for (let i = 0; i < 4; i++) { const w = ws[i]; D.g[i] = D.gPrev[i] = ENV.heightAt(sp.x + fx * w.z + lx * w.x, sp.z + fz * w.z + lz * w.x); }
+    const wb = ws[0].z - ws[2].z, tr = ws[0].x - ws[1].x, tm = P.tiltMax || .25;
+    D.y = (D.g[0] + D.g[1] + D.g[2] + D.g[3]) / 4;
+    D.p = clamp((D.g[0] + D.g[1] - D.g[2] - D.g[3]) / 2 / wb, -tm, tm);
+    D.r = clamp((D.g[0] + D.g[2] - D.g[1] - D.g[3]) / 2 / tr, -tm, tm);
+  }
   cam.yaw = sp.yaw;
   cam.pos.set(sp.x - Math.sin(sp.yaw) * P.cam.dist, h + P.cam.h, sp.z - Math.cos(sp.yaw) * P.cam.dist);
   cam.look.set(sp.x, h + P.cam.ly, sp.z);
@@ -2656,7 +3067,7 @@ function placeCar(sp) {
   lap.started = false; lap.half = false; lap.cur = 0; lap.prevD = -1;
   syncCarTransform();
 }
-function resetCar() { if (S.drive && ENV) placeCar(ENV.spawn); }
+function resetCar() { if (S.drive && ENV) { placeCar(ENV.spawn); if (ENV.crawl) crawlReset(); } }
 function syncCarTransform() {
   const car = S.car, P = PHYS[S.carId];
   car.root.position.set(D.x, D.y, D.z);
@@ -2699,6 +3110,7 @@ function driveStep(dt) {
     grip += s.grip; acc += s.acc ?? 1; drag += s.drag || 0; types[s.type] = (types[s.type] || 0) + 1;
   }
   grip /= 4; acc /= 4; drag /= 4; D.kerb = kerb;
+  if (HC.surf) { grip += (1 - grip) * HC.surf; acc += (1 - acc) * HC.surf; drag *= 1 - HC.surf; }
   D.surfType = Object.keys(types).sort((a, b) => types[b] - types[a])[0];
   const air = D.contact === 0;
 
@@ -2712,7 +3124,7 @@ function driveStep(dt) {
   if (!air) {
     if (thrEff > 0) {
       if (vf < -.5) a += P.brake * D.thr;
-      else a += P.accel * thrEff * acc * clamp(1 - (vf / P.vmax) ** 2, 0, 1) * (vf < 6 ? .8 + .2 * vf / 6 : 1);
+      else a += P.accel * thrEff * acc * clamp(1 - (vf / P.vmax) ** 2, 0, 1) * (vf < 6 ? .8 + .2 * vf / 6 : 1) * (P.lowRange && vf < 6 ? lerp(P.lowRange, 1, vf / 6) : 1);
     }
     if (D.brk > 0) {
       if (vf > .5) a -= P.brake * D.brk * Math.min(1, grip + .25) * (locked ? .72 : 1);
@@ -2723,9 +3135,14 @@ function driveStep(dt) {
   a -= Math.sign(vf) * ((sp > .05 ? P.roll + drag * Math.min(1, sp / 4) : 0) + P.dragK * vf * vf);
   // slope
   const hF = (D.g[0] + D.g[1]) / 2, hR = (D.g[2] + D.g[3]) / 2, wbz = car.wheels[0].z - car.wheels[2].z;
-  a -= 9.81 * clamp((hF - hR) / wbz, -.5, .5) * .9;
+  const sMax = P.slopeMax || .5;
+  a -= 9.81 * clamp((hF - hR) / wbz, -sMax, sMax) * .9;
   const vf0 = vf;
   vf += a * dt;
+  // crawler in low range: off the pedals it holds its position on any slope
+  if (P.crawl && !air && D.thr < .05 && D.brk < .05 && Math.abs(vf0) < 2.5) vf = vf0 * Math.exp(-9 * dt);
+  // ...and engine braking in low range keeps steep descents slow (≈ 3 m/s off-throttle)
+  if (P.crawl && !air && hF < hR - .15 && vf > 3 + 9 * D.thr) vf = Math.max(3 + 9 * D.thr, vf - 12 * dt);
   if (D.thr === 0 && Math.sign(vf) !== Math.sign(vf0) && Math.abs(vf0) < 1.5 && !(D.brk > 0 && vf0 <= .5)) vf = 0;
   D.aLong = damp(D.aLong, (vf - vf0) / Math.max(dt, 1e-4), 10, dt);
 
@@ -2781,7 +3198,8 @@ function driveStep(dt) {
     D.y += D.vy * h; D.p += D.vp * h; D.r += D.vrl * h;
   }
   if (D.y < Math.min(...D.g) - .5) { D.y = Math.min(...D.g); D.vy = 0; }
-  D.p = clamp(D.p, -.25, .25); D.r = clamp(D.r, -.25, .25);
+  const tm = P.tiltMax || .25;
+  D.p = clamp(D.p, -tm, tm); D.r = clamp(D.r, -tm, tm);
   syncCarTransform();
 
   // wheel spin
@@ -2890,7 +3308,10 @@ function hudInit() {
   spdLen = $('spdArc').getTotalLength();
   const env = ENV, box = $('mapBox');
   box.classList.toggle('hidden', !env.minimap);
-  $('lapBox').classList.toggle('hidden', !env.lap);
+  $('lapBox').classList.toggle('hidden', !env.lap && !env.crawl);
+  const lbl = env.crawl ? ['Gate', 'Time', 'Rolls', 'Best'] : ['Lap', 'Current', 'Last', 'Best'];
+  ['lapNL', 'lapCurL', 'lapLastL', 'lapBestL'].forEach((id, k) => $(id).textContent = lbl[k]);
+  if (env.crawl) crawlReset();
   if (!env.minimap) { mini = null; return; }
   const L = env.loop, cv = $('minimap'), W = cv.width, pad = 26;
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -2908,13 +3329,18 @@ function hudInit() {
     c.setLineDash([4, 4]); c.strokeStyle = '#fff'; c.lineWidth = 7; c.beginPath(); c.moveTo(x - nx * 13, y - nz * 13); c.lineTo(x + nx * 13, y + nz * 13); c.stroke(); c.setLineDash([]);
     c.fillStyle = 'rgba(232,236,241,.8)'; c.font = '600 18px ' + getComputedStyle(document.body).fontFamily; c.fillText('S/F', x + nx * 18 + 4, y + nz * 18 + 6);
   }
+  if (env.gates) env.gates.forEach((i, k) => {
+    const [x, y] = map(L.P[i * 2], L.P[i * 2 + 1]);
+    c.beginPath(); c.arc(x, y, k ? 7 : 9, 0, TAU); c.fillStyle = k ? '#F97316' : '#111'; c.fill();
+    c.lineWidth = 3; c.strokeStyle = '#fff'; c.stroke();
+  });
   mini = { off, map, ctx: cv.getContext('2d'), W };
 }
 function hudUpdate(dt) {
   const P = PHYS[S.carId], sp = Math.abs(D.vf), mph = sp * 2.23694;
   $('spdVal').textContent = Math.round(mph);
   $('spdArc').setAttribute('stroke-dasharray', `${(spdLen * clamp(mph / P.maxMph, 0, 1)).toFixed(1)} 999`);
-  $('spdGear').textContent = D.vf < -.5 ? 'R' : sp < .6 ? 'N' : String(1 + Math.floor(clamp(sp / P.vmax, 0, .999) * 8));
+  $('spdGear').textContent = D.vf < -.5 ? 'R' : sp < .6 ? 'N' : String(1 + Math.floor(clamp(sp / P.vmax, 0, .999) * (P.gears || 8)));
   $('spdSurf').textContent = D.surfType;
   if (mini) {
     const c = mini.ctx; c.clearRect(0, 0, mini.W, mini.W); c.drawImage(mini.off, 0, 0);
@@ -2924,7 +3350,12 @@ function hudUpdate(dt) {
     c.beginPath(); c.moveTo(17, 0); c.lineTo(-9, 10); c.lineTo(-4, 0); c.lineTo(-9, -10); c.closePath(); c.fill();
     c.restore();
     c.beginPath(); c.arc(x, y, 6, 0, TAU); c.fillStyle = '#fff'; c.fill();
+    if (ENV.crawl) { // ring the next gate
+      const gi = ENV.gates[crawl.next % ENV.gates.length], [gx, gy] = mini.map(ENV.loop.P[gi * 2], ENV.loop.P[gi * 2 + 1]);
+      c.beginPath(); c.arc(gx, gy, 13 + 3 * Math.sin(performance.now() / 160), 0, TAU); c.lineWidth = 4; c.strokeStyle = '#facc15'; c.stroke();
+    }
   }
+  if (ENV.crawl) crawlUpdate(dt);
   if (ENV.lap) {
     const n = ENV.loop.n, d = (D.idx - ENV.iStart + n) % n;
     if (lap.started) lap.cur += dt;
@@ -2939,6 +3370,53 @@ function hudUpdate(dt) {
     lap.prevD = d;
     $('lapN').textContent = lap.n; $('lapCur').textContent = fmtT(lap.started ? lap.cur : 0); $('lapLast').textContent = fmtT(lap.last); $('lapBest').textContent = fmtT(lap.best);
   }
+}
+/* ---------------- Rock Crawl game: gates in order, timer, roll-over penalties ---------------- */
+const crawl = { next: 1, t: 0, running: false, rolls: 0, tipT: 0, last: 0, prev: -1, busy: false, best: null };
+function crawlBestKey() { return 'garage.crawlBest.' + S.carId + '.' + H; }
+function crawlReset() {
+  Object.assign(crawl, { next: 1, t: 0, running: false, rolls: 0, tipT: 0, last: 0, prev: -1, busy: false });
+  const b = parseFloat(lsGet(crawlBestKey())); crawl.best = isFinite(b) ? b : null;
+  if (ENV && ENV.gateObjs) for (const gObj of ENV.gateObjs) { gObj.mat.color.copy(col(gObj.base)); gObj.mat.emissive.copy(col(gObj.base === '#111111' ? '#000000' : gObj.base)); }
+}
+function gatePassed(i) {
+  const n = ENV.loop.n, before = (crawl.prev - i + n) % n, now = (D.idx - i + n) % n;
+  return crawl.prev >= 0 && before > n / 2 && now < n / 8 && D.vf > 0;
+}
+function crawlUpdate(dt) {
+  const G = ENV.gates, HC = HANDLING[H];
+  if (crawl.running) crawl.t += dt;
+  // start / finish line
+  if (gatePassed(G[0])) {
+    if (!crawl.running) { crawl.running = true; crawl.t = 0; crawl.next = 1; toast('Go! Clear all ' + (G.length - 1) + ' gates'); }
+    else if (crawl.next >= G.length) {
+      const pb = crawl.best == null || crawl.t < crawl.best;
+      if (pb) { crawl.best = crawl.t; lsSet(crawlBestKey(), crawl.t.toFixed(3)); }
+      toast(`Finished · ${fmtT(crawl.t)}${crawl.rolls ? ` · ${crawl.rolls} roll${crawl.rolls > 1 ? 's' : ''}` : ''}${pb ? ' · new best' : ''}`);
+      const keep = crawl.best; crawlReset(); crawl.best = keep; crawl.running = true; crawl.t = 0;
+    }
+  }
+  if (crawl.running && crawl.next < G.length && gatePassed(G[crawl.next])) {
+    const gObj = ENV.gateObjs[crawl.next]; gObj.mat.color.copy(col('#22c55e')); gObj.mat.emissive.copy(col('#22c55e'));
+    crawl.last = crawl.next; crawl.next++;
+    toast(crawl.next >= G.length ? 'All gates cleared · head for the finish' : `Gate ${crawl.next - 1} / ${G.length - 1}`);
+  }
+  crawl.prev = D.idx;
+  // roll-over: past the tip angle for half a second → penalty and respawn at the last gate
+  // roll uses the body (it includes sway from speed); pitch uses the ground under the wheels so ledge bounces don't count
+  const wb = S.car.wheels[0].z - S.car.wheels[2].z, gPitch = Math.atan2((D.g[0] + D.g[1] - D.g[2] - D.g[3]) / 2, wb);
+  const tipped = Math.abs(D.r) > HC.tipOver || Math.abs(gPitch) > HC.tipOver + .15;
+  crawl.tipT = tipped ? crawl.tipT + dt : 0;
+  if (crawl.tipT > .5 && !crawl.busy) {
+    crawl.busy = true; crawl.rolls++; if (crawl.running) crawl.t += 10;
+    toast(crawl.running ? 'Rolled over! +10 s' : 'Rolled over!');
+    D.shake = .25;
+    fadeSwap(() => { placeCar(ENV.spawnAt(crawl.last)); crawl.prev = D.idx; crawl.tipT = 0; crawl.busy = false; });
+  }
+  $('lapN').textContent = `${Math.min(crawl.next - 1, G.length - 1)}/${G.length - 1}`;
+  $('lapCur').textContent = fmtT(crawl.running ? crawl.t : 0);
+  $('lapLast').textContent = String(crawl.rolls);
+  $('lapBest').textContent = fmtT(crawl.best);
 }
 let toastT = 0;
 function toast(t) { const el = $('lapToast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2200); }
@@ -3013,7 +3491,8 @@ canvas.addEventListener('wheel', e => {
 canvas.addEventListener('dblclick', () => { if (!S.drive) resetView(); });
 
 /* ---------------- car switching ---------------- */
-function getCar(id) { if (!S.cars[id]) S.cars[id] = id === 'f1' ? buildF1() : buildRS6(); return S.cars[id]; }
+const CAR_BUILDERS = { f1: () => buildF1(), rs6: () => buildRS6(), crawler: () => buildCrawler() };
+function getCar(id) { if (!S.cars[id]) S.cars[id] = CAR_BUILDERS[id](); return S.cars[id]; }
 function resetCarPose(car) {
   car.root.position.set(0, 0, 0); car.root.rotation.set(0, 0, 0);
   for (const w of car.wheels) { w.pivot.position.y = w.R; w.pivot.rotation.y = 0; }
@@ -3048,7 +3527,7 @@ function withBusy(msg, work, then) {
 }
 
 /* ---------------- drive mode ---------------- */
-const envKeyFor = id => id === 'f1' ? 'track' : S.terrain;
+const envKeyFor = id => id === 'f1' ? 'track' : S.terrains[id];
 function setupEnv() {
   const k = envKeyFor(S.carId);
   for (const e of Object.values(ENVS)) e.group.visible = false;
@@ -3066,8 +3545,8 @@ function setupEnv() {
   applyView(S.car, 'showcase', false);
   placeCar(ENV.spawn);
   hudInit();
-  $('terrainBar').classList.toggle('hidden', S.carId !== 'rs6');
-  document.querySelectorAll('#terrainBar button').forEach(b => { const on = b.dataset.terrain === S.terrain; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  $('terrainBar').classList.toggle('hidden', S.carId === 'f1');
+  document.querySelectorAll('#terrainBar button').forEach(b => { const on = b.dataset.terrain === S.terrains[S.carId]; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
 }
 function setDriveUI(on) {
   $('driveHud').classList.toggle('hidden', !on);
@@ -3091,7 +3570,7 @@ function enterDrive() {
     canvas.focus({ preventScroll: true });
   });
   const k = envKeyFor(S.carId);
-  if (!ENVS[k]) withBusy(S.carId === 'f1' ? 'Laying the circuit…' : 'Building terrain…', () => getEnv(k), go); else go();
+  if (!ENVS[k]) withBusy(S.carId === 'f1' ? 'Laying the circuit…' : k === 'rocks' ? 'Carving the canyon…' : 'Building terrain…', () => getEnv(k), go); else go();
 }
 function exitDrive() {
   if (S.viewBusy || !S.drive) return;
@@ -3112,12 +3591,12 @@ function exitDrive() {
   });
 }
 function setTerrain(t) {
-  if (t === S.terrain || S.viewBusy) return;
-  S.terrain = t;
+  if (S.carId === 'f1' || t === S.terrains[S.carId] || S.viewBusy) return;
+  S.terrains[S.carId] = t;
   document.querySelectorAll('#terrainBar button').forEach(b => { const on = b.dataset.terrain === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-  if (!S.drive || S.carId !== 'rs6') return;
+  if (!S.drive) return;
   const go = () => fadeSwap(setupEnv);
-  if (!ENVS[t]) withBusy('Building terrain…', () => getEnv(t), go); else go();
+  if (!ENVS[t]) withBusy(t === 'rocks' ? 'Carving the canyon…' : 'Building terrain…', () => getEnv(t), go); else go();
 }
 
 /* ---------------- UI wiring ---------------- */
