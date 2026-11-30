@@ -245,6 +245,34 @@ pre.ascii{margin:0;font:12px/1.25 var(--mono);color:#b8e6ff;background:#0a1220;b
   .tc button.gas{height:74px}
   #driveHelp{display:none}
 }
+/* full-screen button (phones whose browser supports it) */
+#btnFull{display:none}
+body.canfs #btnFull{display:inline-flex;align-items:center}
+#btnFull .ex{display:none}
+body.isfs #btnFull .ex{display:inline}
+body.isfs #btnFull .en{display:none}
+/* keep controls clear of the notch and rounded corners when the phone is sideways */
+#top{left:max(12px, env(safe-area-inset-left));right:max(12px, env(safe-area-inset-right))}
+#mapBox{right:max(12px, env(safe-area-inset-right))}
+#tiltBar{left:max(12px, env(safe-area-inset-left))}
+.tc.l{left:max(14px, env(safe-area-inset-left))}
+.tc.r{right:max(14px, env(safe-area-inset-right))}
+.tc{bottom:max(16px, env(safe-area-inset-bottom))}
+@media (max-height: 520px){
+  /* sideways phone, showcase: title and buttons share one band, buttons wrap instead of scrolling off-screen */
+  body:not(.driving) #top{flex-direction:row;align-items:flex-start;top:8px}
+  body:not(.driving) #brand{padding:7px 11px;flex:0 1 auto;max-width:34vw}
+  body:not(.driving) #brand .t{font-size:13px}
+  body:not(.driving) #brand .s{display:none}
+  body:not(.driving) #controls{flex-wrap:wrap;justify-content:flex-end;overflow:visible;padding:5px;gap:5px}
+  #controls .seg button, #controls .btn{padding:6px 10px;font-size:12px}
+  #controls .sep{display:none}
+  #legend, #hint{display:none}
+  body.driving #top{left:max(8px, env(safe-area-inset-left))}
+  #mapBox{right:max(8px, env(safe-area-inset-right))}
+  #tiltBar{left:max(8px, env(safe-area-inset-left))}
+  .tc{bottom:max(12px, env(safe-area-inset-bottom))}
+}
 @media (prefers-reduced-motion: reduce){ *{transition-duration:.01ms !important;animation:none !important} }
 </style>
 </head>
@@ -279,6 +307,7 @@ pre.ascii{margin:0;font:12px/1.25 var(--mono);color:#b8e6ff;background:#0a1220;b
     <button class="btn primary" id="btnDrive" aria-pressed="false">Drive</button>
     <button class="btn" id="btnReset">Reset View</button>
     <button class="btn drv-only" id="btnHandling" title="Handling difficulty (H)">Handling: Normal</button>
+    <button class="btn icon" id="btnFull" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="en" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="ex" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
     <button class="btn drv-only icon" id="btnSound" aria-pressed="true" title="Engine sound (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wv" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="mx" d="M17 9l5 6M22 9l-5 6"/></svg></button>
   </nav>
 </header>
@@ -2961,19 +2990,48 @@ function setSound(on) {
 }
 
 /* ---------------- full screen + landscape lock (phones) ---------------- */
-function goFullscreen() {
-  const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
-  if (!req || document.fullscreenElement || document.webkitFullscreenElement) return;
+/* Browsers only allow full screen from a tap, so on phones the first tap while the phone is
+   sideways goes full screen. iPhone Safari has no full-screen API for pages: there the
+   Home Screen version (standalone) is the way, and we say so once. */
+const FS_REQ = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
+const CAN_FS = IS_TOUCH && !!FS_REQ;
+const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const isLandscape = () => innerWidth > innerHeight;
+let fsUserExited = false, fsOurs = false, iosTipShown = false;
+function goFullscreen(lockLandscape) {
+  if (!FS_REQ || isFs()) { if (lockLandscape) lockOrientation(); return; }
   try {
-    const p = req.call(el, { navigationUI: 'hide' });
-    const lock = () => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {});
-    p && p.then ? p.then(lock).catch(() => {}) : lock();
-  } catch (_) {}
+    fsOurs = true;
+    const p = FS_REQ.call(document.documentElement, { navigationUI: 'hide' });
+    const after = () => { if (lockLandscape) lockOrientation(); };
+    p && p.then ? p.then(after).catch(() => { fsOurs = false; }) : after();
+  } catch (_) { fsOurs = false; }
 }
+function lockOrientation() { try { screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}); } catch (_) {} }
+function unlockOrientation() { try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch (_) {} }
 function leaveFullscreen() {
-  try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch (_) {}
+  unlockOrientation();
   const ex = document.exitFullscreen || document.webkitExitFullscreen;
-  if (ex && (document.fullscreenElement || document.webkitFullscreenElement)) { const p = ex.call(document); p && p.catch && p.catch(() => {}); }
+  if (ex && isFs()) { fsOurs = true; const p = ex.call(document); p && p.catch && p.catch(() => {}); }
+}
+function onFsChange() {
+  document.body.classList.toggle('isfs', isFs());
+  // the person left full screen with the system gesture: don't force it back until they rotate again
+  if (!isFs() && !fsOurs) fsUserExited = true;
+  fsOurs = false;
+  setTimeout(onResize, 60);
+}
+document.addEventListener('fullscreenchange', onFsChange);
+document.addEventListener('webkitfullscreenchange', onFsChange);
+document.addEventListener('pointerdown', e => {
+  if (!IS_TOUCH || !isLandscape()) return;
+  if (e.target.closest && e.target.closest('#btnDrive, #btnFull')) return; // those buttons handle full screen themselves
+  if (CAN_FS) { if (!isFs() && !fsUserExited) goFullscreen(false); }
+  else if (!navigator.standalone && !iosTipShown) { iosTipShown = true; toast('For full screen on iPhone: Share → Add to Home Screen', 5000); }
+}, true);
+function orientationChanged() {
+  fsUserExited = false;
+  [60, 250, 600].forEach(t => setTimeout(onResize, t)); // iOS reports the new size late
 }
 
 function centerTilt() { if (tilt.got) { tilt.zero = clamp(tilt.raw, -.5, .5); toast('Steering centred'); } }
@@ -3419,7 +3477,7 @@ function crawlUpdate(dt) {
   $('lapBest').textContent = fmtT(crawl.best);
 }
 let toastT = 0;
-function toast(t) { const el = $('lapToast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2200); }
+function toast(t, ms = 2200) { const el = $('lapToast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), ms); }
 
 /* =====================================================================
    Orbit controls (inertia, pinch, auto-turn), UI wiring, main loop
@@ -3574,7 +3632,7 @@ function enterDrive() {
 }
 function exitDrive() {
   if (S.viewBusy || !S.drive) return;
-  if (IS_TOUCH) leaveFullscreen();
+  if (IS_TOUCH) unlockOrientation();
   fadeSwap(() => {
     S.drive = false;
     if (ENV) ENV.group.visible = false; ENV = null; envRoot.visible = false;
@@ -3608,13 +3666,14 @@ $('btnDrive').addEventListener('click', () => {
   if (S.drive) { exitDrive(); return; }
   // ask for motion access inside this tap (iOS requirement); default on for phones
   if (IS_TOUCH && !tilt.on && lsGet('garage.tilt') !== '0') enableTilt();
-  if (IS_TOUCH) goFullscreen();
+  if (IS_TOUCH) goFullscreen(true);
   if (SND.on) audioInit(); // browsers only start audio from a tap or key press
   enterDrive();
 });
 $('btnTilt').addEventListener('click', () => tilt.on ? disableTilt() : enableTilt());
 $('btnCenter').addEventListener('click', centerTilt);
 $('btnHandling').addEventListener('click', cycleHandling);
+$('btnFull').addEventListener('click', () => { if (isFs()) { leaveFullscreen(); fsUserExited = true; } else { fsUserExited = false; goFullscreen(S.drive); } });
 $('btnSound').addEventListener('click', () => setSound(!SND.on));
 $('mapBox').addEventListener('click', () => { const off = document.body.classList.toggle('mapOff'); lsSet('garage.mapOff', off ? '1' : '0'); });
 $('btnReset').addEventListener('click', () => S.drive ? resetCar() : resetView());
@@ -3649,6 +3708,9 @@ function onResize() {
   syncSeg($('carSeg')); syncSeg($('viewSeg'));
 }
 window.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', orientationChanged);
+if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', orientationChanged);
+if (window.visualViewport) visualViewport.addEventListener('resize', onResize);
 
 /* ---------------- main loop ---------------- */
 let lastT = performance.now(), fpsT = 0, fpsN = 0;
@@ -3676,6 +3738,7 @@ function frame(now) {
 }
 function init() {
   document.body.classList.toggle('touch', IS_TOUCH);
+  document.body.classList.toggle('canfs', CAN_FS);
   setHandling(H, false); $('btnSound').setAttribute('aria-pressed', SND.on);
   // phones start with the minimap folded away so it never covers the road
   const mo = lsGet('garage.mapOff'); if (mo === '1' || (mo == null && Math.min(innerWidth, innerHeight) < 520)) document.body.classList.add('mapOff');
