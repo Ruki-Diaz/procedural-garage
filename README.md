@@ -26,11 +26,29 @@ Tap **Drive** to take the selected car out.
 - **Engine sound** is synthesised from speed, gear and throttle, with tyre squeal on tarmac and crunch on loose ground.
 - **HUD:** a speedometer with gear, a minimap you can fold away, and lap or course timing.
 
-### Rock Crawl
+### Events
 
-Pick the 4x4 (or choose Rock Crawl in the terrain bar) to drive a walled canyon course with boulder gardens, a side slope, bumps, a 28° hill climb and a ledge staircase.
+Every terrain has a challenge with bronze, silver and gold targets:
 
-Pass all 8 gates in order and cross the finish. Each roll-over adds 10 seconds and puts you back at the last gate. Best times are saved separately for each car and handling level.
+| Event | Terrain | Goal |
+|---|---|---|
+| Grand Prix Time Attack | F1 circuit | Fastest lap |
+| Rock Crawl | Sandstone canyon | 8 gates in order. A roll-over adds 10 s |
+| Dirt Rally | Gravel and dirt trail | 7 checkpoint gates against the clock |
+| Mountain Time Attack | Mountain road | 7 gates. Each guardrail hit adds 1 s |
+| Alpine Drift | Snowy Alps | Most drift points in 60 seconds |
+
+The RS6 and the 4x4 can enter every terrain event, with their own targets. Low cars scrape on the rocks, so the 4x4 is the tool for that job.
+
+### Ghost, style and rewards
+
+- **Ghost car:** your best run replays as a see-through car to race against, with split times at every gate.
+- **Style points:** big air, drifts, two-wheel moments and near misses score points, and chaining them builds a combo up to ×5. Big jumps go into slow motion.
+- **Medals and the Garage:** medals unlock paint colours for the RS6 and the 4x4, and 6 medals unlock night driving with headlights. Open **Garage** to see every medal, best time and unlock.
+- **Results card:** after each run, see your time, medal and ghost gap. **Share** sends an image of the moment, and **Save image** downloads it.
+- **Speed feel:** speed streaks, skid marks and ruts, dust that hangs in the air, exhaust backfires and a turbo blow-off.
+
+Bests, ghosts and medals are saved in your browser.
 
 ## Controls
 
