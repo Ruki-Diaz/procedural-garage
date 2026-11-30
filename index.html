@@ -285,6 +285,22 @@ table.med td{font-size:12px}
   #combo{top:calc(44% - 34px)}
   .pop{font-size:17px}
 }
+/* big Drive button on the start screen, so nobody has to scroll the top bar to find it */
+#ctaDrive{position:fixed;left:50%;bottom:max(20px, calc(env(safe-area-inset-bottom) + 12px));transform:translateX(-50%);z-index:11;display:flex;align-items:center;gap:10px;
+  border:0;border-radius:999px;padding:14px 26px 14px 20px;background:var(--accent);color:var(--accent-ink);font:700 16px/1 var(--font);letter-spacing:.01em;cursor:pointer;white-space:nowrap;
+  box-shadow:0 10px 30px rgba(0,0,0,.28),0 0 0 0 var(--accent);animation:ctaPulse 2.4s ease-out infinite;transition:filter .2s}
+#ctaDrive:hover{filter:brightness(1.08)}
+#ctaDrive svg{width:20px;height:20px}
+#ctaDrive b{font-weight:800}
+@keyframes ctaPulse{0%{box-shadow:0 10px 30px rgba(0,0,0,.28),0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent)}70%{box-shadow:0 10px 30px rgba(0,0,0,.28),0 0 0 16px transparent}100%{box-shadow:0 10px 30px rgba(0,0,0,.28),0 0 0 0 transparent}}
+body.driving #ctaDrive{display:none}
+@media (max-width: 1100px){ body:not(.driving) #btnDrive{display:none} }
+@media (max-width: 640px){
+  #ctaDrive{left:12px;right:12px;transform:none;justify-content:center;padding:15px 20px}
+  #legend{bottom:calc(max(20px, calc(env(safe-area-inset-bottom) + 12px)) + 62px)}
+}
+@media (max-height: 520px){ #ctaDrive{padding:11px 22px 11px 17px;font-size:15px} }
+@media (prefers-reduced-motion: reduce){ #ctaDrive{animation:none} }
 /* full-screen button (phones whose browser supports it) */
 #btnFull{display:none}
 body.canfs #btnFull{display:inline-flex;align-items:center}
@@ -354,6 +370,7 @@ body.isfs #btnFull .en{display:none}
   </nav>
 </header>
 
+<button id="ctaDrive" class="cta" aria-label="Drive this car"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg><span>Drive <b id="ctaCar">F1 W11</b></span></button>
 <div id="terrainBar" class="glass hidden" role="tablist" aria-label="Terrain">
   <button data-terrain="snow" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M4.9 6.5l14.2 11M4.9 17.5l14.2-11M9 3.5l3 2.5 3-2.5M9 20.5l3-2.5 3 2.5"/></svg><span>Snowy Alps</span></button>
   <button data-terrain="dirt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 19l6-9 4 5 3-4 7 8z"/><circle cx="17" cy="6" r="2"/></svg><span>Gravel &amp; Dirt Trail</span></button>
@@ -3103,7 +3120,7 @@ document.addEventListener('fullscreenchange', onFsChange);
 document.addEventListener('webkitfullscreenchange', onFsChange);
 document.addEventListener('pointerdown', e => {
   if (!IS_TOUCH || !isLandscape()) return;
-  if (e.target.closest && e.target.closest('#btnDrive, #btnFull')) return; // those buttons handle full screen themselves
+  if (e.target.closest && e.target.closest('#btnDrive, #btnFull, #ctaDrive')) return; // those buttons handle full screen themselves
   if (CAN_FS) { if (!isFs() && !fsUserExited) goFullscreen(false); }
   else if (!navigator.standalone && !iosTipShown) { iosTipShown = true; toast('For full screen on iPhone: Share → Add to Home Screen', 5000); }
 }, true);
@@ -4072,6 +4089,7 @@ function activateCar(id) {
   applyExplode(car, S.exE); car._lastE = S.exE;
   applyView(car, S.drive ? 'showcase' : S.view, S.exE > .001);
   setLabelText(car); buildDims(car); updateStudioDecor(); renderLegend(false);
+  $('ctaCar').textContent = CAR_NAMES[id] || car.info.title;
   $('carKicker').textContent = car.info.kicker; $('carTitle').textContent = car.info.title; $('carSub').textContent = car.info.sub;
   document.documentElement.style.setProperty('--accent', car.info.accent);
   document.documentElement.style.setProperty('--accent-ink', car.info.accentInk);
@@ -4186,6 +4204,7 @@ $('btnTilt').addEventListener('click', () => tilt.on ? disableTilt() : enableTil
 $('btnCenter').addEventListener('click', centerTilt);
 $('btnHandling').addEventListener('click', cycleHandling);
 $('btnGarage').addEventListener('click', openGarage);
+$('ctaDrive').addEventListener('click', () => $('btnDrive').click()); // same tap → tilt permission, full screen and sound still allowed
 $('rClose').addEventListener('click', hideResult);
 $('rShare').addEventListener('click', doShare);
 $('rSave').addEventListener('click', doSave);
